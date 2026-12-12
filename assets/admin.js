@@ -1,16 +1,24 @@
 jQuery(function ($) {
     'use strict';
 
-    var progressWrap = $('#scso-sync-progress');
-    var progressBar  = $('#scso-progress-bar');
-    var progressText = $('#scso-progress-text');
+    // Branded modal instead of browser alert/confirm.
+    function scsoModal(message, isConfirm) {
+        return new Promise(function (resolve) {
+            var $overlay = $('<div class="scso-modal-overlay"><div class="scso-modal" role="dialog" aria-modal="true">' +
+                '<div class="scso-modal-icon">!</div><p class="scso-modal-text"></p>' +
+                '<div class="scso-modal-actions">' +
+                (isConfirm ? '<button type="button" class="scso-modal-cancel">Cancel</button>' : '') +
+                '<button type="button" class="scso-modal-ok">OK</button></div></div></div>');
+            $overlay.find('.scso-modal-text').text(message);
+            $('body').append($overlay);
+            $overlay.find('.scso-modal-ok').focus().on('click', function () { $overlay.remove(); resolve(true); });
+            $overlay.find('.scso-modal-cancel').on('click', function () { $overlay.remove(); resolve(false); });
+            $overlay.on('click', function (e) { if (e.target === this) { $overlay.remove(); resolve(!isConfirm); } });
+        });
+    }
 
     function startSync($btn) {
         $btn.prop('disabled', true).text(scsoData.i18n.starting_sync);
-
-        progressWrap.show();
-        progressBar.css('width', '0%');
-        progressText.text(scsoData.i18n.initializing);
 
         $.post(scsoData.ajax_url, {
             action: 'scso_sync_start',
@@ -35,9 +43,8 @@ jQuery(function ($) {
     });
 
     $(document).on('click', '#scso-disconnect-btn', function () {
-        if (!confirm(scsoData.i18n.disconnect)) {
-            return;
-        }
+        scsoModal(scsoData.i18n.disconnect, true).then(function (ok) {
+        if (!ok) { return; }
 
         $.post(scsoData.ajax_url, {
             action: 'scso_disconnect',
@@ -46,8 +53,9 @@ jQuery(function ($) {
             if (res.success) {
                 location.reload();
             } else {
-                alert('Failed to disconnect');
+                scsoModal('Failed to disconnect');
             }
+        });
         });
     });
 
@@ -65,21 +73,16 @@ jQuery(function ($) {
             var data = res.data;
             var processed = data.processed || 0;
 
-            var percent = Math.min(100, Math.round(processed / 20)); // Assuming ~2000 posts max
-            progressBar.css('width', percent + '%');
-
             if (data.done) {
                 if (data.error) {
                     stopWithError(data.error);
                 } else {
-                    progressText.text('Sync completed! Processed ' + processed + ' posts.');
                     $('.scso-sync-trigger')
                         .prop('disabled', true)
                         .text('✓ Redirecting...');
                     setTimeout(function() { location.reload(); }, 1500);
                 }
             } else {
-                progressText.text('Syncing… processed ' + processed + ' posts');
                 setTimeout(pollStatus, 2000);
             }
         })
@@ -89,8 +92,7 @@ jQuery(function ($) {
     }
 
     function stopWithError(message) {
-        // Just reload the page - error will be shown on the page itself
-        location.reload();
+        scsoModal(message).then(function () { location.reload(); });
     }
 
     $(document).on('click', '.scso-snooze', function () {
@@ -219,12 +221,6 @@ jQuery(function ($) {
             $toggle.attr('aria-expanded', 'true');
             
             // Track expansion (optional analytics)
-            if (typeof gtag !== 'undefined') {
-                gtag('event', 'keywords_expanded', {
-                    event_category: 'engagement',
-                    event_label: 'Keywords Section'
-                });
-            }
         }
     });
 
@@ -284,7 +280,6 @@ jQuery(function ($) {
     function copyToClipboard(text) {
         if (navigator.clipboard && window.isSecureContext) {
             navigator.clipboard.writeText(text).then(function() {
-                console.log('Keyword copied:', text);
             }).catch(function(err) {
                 console.error('Copy failed:', err);
             });
@@ -300,7 +295,6 @@ jQuery(function ($) {
             
             try {
                 document.execCommand('copy');
-                console.log('Keyword copied (fallback):', text);
             } catch (err) {
                 console.error('Copy failed:', err);
             }
@@ -411,48 +405,62 @@ jQuery(function ($) {
     $('.scso-keywords-table th').attr('role', 'columnheader');
     $('.scso-keywords-table td').attr('role', 'cell');
 
-    // =========================================================
-    // AUTO-EXPAND FIRST OPPORTUNITY
-    // =========================================================
-    
-    // Optional: Auto-expand the first opportunity's keywords on page load
-    // Uncomment if desired:
-    /*
-    const $firstToggle = $('.scso-keywords-toggle').first();
-    if ($firstToggle.length) {
-        setTimeout(function() {
-            $firstToggle.trigger('click');
-        }, 500);
-    }
-    */
-
-    // =========================================================
-    // PERFORMANCE: LAZY LOAD KEYWORDS
-    // =========================================================
-    
-    // If you have many opportunities, you can lazy-load keywords when expanded
-    $('.scso-keywords-toggle').one('click', function() {
-        const $toggle = $(this);
-        const $list = $toggle.next('.scso-keywords-list');
-        
-        // If list is empty, you could load via AJAX here
-        if ($list.find('table tbody tr').length === 0) {
-            // Example AJAX call (implement on backend):
-            /*
-            const postId = $toggle.data('post-id');
-            $.post(scsoData.ajax_url, {
-                action: 'scso_load_keywords',
-                nonce: scsoData.nonce,
-                post_id: postId
-            }).done(function(response) {
-                if (response.success) {
-                    $list.find('table tbody').html(response.data.html);
-                }
-            });
-            */
+});
+/* ===== Instant Site Audit + review notice (1.3.0) ===== */
+jQuery(function ($) {
+    $('#scso-audit-rerun').on('click', function () {
+        var $btn = $(this);
+        $('#scso-audit-panel').addClass('is-scanning');
+        $btn.prop('disabled', true).text('Running…');
+        $.post(scsoData.ajax_url, { action: 'scso_rerun_audit', nonce: scsoData.nonce })
+            .done(function () { window.location.reload(); })
+            .fail(function () { $('#scso-audit-panel').removeClass('is-scanning'); $btn.prop('disabled', false).text('Re-run audit'); });
+    });
+    // Audit filter tabs: All / Needs Action / Passed
+    $(document).on('click', '[data-scso-filter]', function () {
+        var filter = $(this).data('scso-filter');
+        $('[data-scso-filter]').removeClass('is-active');
+        $(this).addClass('is-active');
+        $('.scso-audit-card').each(function () {
+            var show = filter === 'all' || $(this).data('scso-state') === filter;
+            $(this).toggleClass('is-filtered-out', !show);
+        });
+    });
+    // Audit "+ N more" expand
+    $(document).on('click', '[data-scso-more]', function () {
+        var $card = $(this).closest('.scso-audit-card');
+        var $hidden = $card.find('.scso-item-hidden');
+        if ($hidden.length) {
+            $hidden.removeClass('scso-item-hidden').addClass('scso-item-shown');
+            $(this).text('Show less');
+        } else {
+            $card.find('.scso-item-shown').removeClass('scso-item-shown').addClass('scso-item-hidden');
+            $(this).text($(this).data('scso-more-label') || '+ more');
         }
     });
-
-
-
+    $('[data-scso-more]').each(function () { $(this).data('scso-more-label', $(this).text().trim()); });
+    // First connect: auto-start sync once
+    if ($('[data-scso-auto-sync]').length) {
+        setTimeout(function () { $('.scso-sync-trigger').first().trigger('click'); }, 700);
+    }
+    // Weekly digest switch: auto-save, no Save button
+    $(document).on('change', '#scso-digest-toggle', function () {
+        var $toggle = $(this);
+        var enabled = $toggle.is(':checked');
+        if ($toggle.data('scso-saving')) { return; }
+        $toggle.data('scso-saving', true);
+        $.post(scsoData.ajax_url, { action: 'scso_toggle_digest', nonce: scsoData.nonce, enabled: enabled ? 1 : 0 })
+            .done(function (res) {
+                if (res && res.success) {
+                    $('.scso-digest-badge').text(enabled ? 'On' : 'Off');
+                } else {
+                    $toggle.prop('checked', !enabled);
+                }
+            })
+            .fail(function () { $toggle.prop('checked', !enabled); })
+            .always(function () { $toggle.data('scso-saving', false); });
+    });
+    $(document).on('click', '#scso-review-notice .notice-dismiss', function () {
+        $.post(scsoData.ajax_url, { action: 'scso_dismiss_review', nonce: scsoData.nonce });
+    });
 });

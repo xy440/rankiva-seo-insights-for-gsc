@@ -75,9 +75,6 @@ if (empty($scso_rows)):
         $scso_actual_ctr < ($scso_expected_ctr * 0.7)
     );
 
-    if ($scso_ctr_gap_only && !$scso_has_ctr_gap && ! $scso_show_snoozed) {
-        continue;
-    }
 
     // Get keywords for this post (NEW in v1.1)
     $scso_post_keywords = isset($scso_keywords_map[$scso_row->post_id]) 
@@ -108,7 +105,7 @@ if (empty($scso_rows)):
                     <h3 class="scso-post-title"><?php echo esc_html(get_the_title($scso_row->post_id)); ?></h3>
                     <?php if ( $scso_admin->is_money_post( $scso_row ) ) : ?>
                     <div class="scso-badges">
-                        <span class="scso-money-badge">💰 <?php esc_html_e('Money Post', 'rankiva-seo-insights-for-gsc'); ?><span class="scso-tooltip" data-tip="<?php esc_html_e('This post already performs well in Google and is close to top rankings. Improving this page usually results in faster traffic and revenue growth.', 'rankiva-seo-insights-for-gsc'); ?>">ℹ️</span></span>
+                        <span class="scso-money-badge">💰 <?php esc_html_e('Money Post', 'rankiva-seo-insights-for-gsc'); ?><span class="scso-tooltip" data-tip="<?php esc_attr_e('This post already performs well in Google and is close to top rankings. Improving this page usually results in faster traffic and revenue growth.', 'rankiva-seo-insights-for-gsc'); ?>">ℹ️</span></span>
                     </div>
                     <?php endif; ?>
                 </div>

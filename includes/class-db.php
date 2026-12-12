@@ -21,7 +21,8 @@ class SCSO_DB {
      * Constructor.
      */
     public function __construct() {
-        // Tables are accessed via $wpdb->prefix directly in methods.
+        // Don't leave metrics behind for deleted posts.
+        add_action('delete_post', [$this, 'delete_post_data']);
     }
 
     /**
@@ -112,8 +113,7 @@ class SCSO_DB {
      */
     public function clear_caches() {
         wp_cache_delete( 'scso_has_data', 'scso' );
-        wp_cache_delete( 'scso_opportunities', 'scso' );
-        wp_cache_delete( 'scso_opportunities_count', 'scso' );
+        wp_cache_delete( 'scso_stats', 'scso' );
     }
 
     /**
@@ -167,36 +167,41 @@ class SCSO_DB {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
         $wpdb->delete( $wpdb->prefix . 'scso_keywords', array( 'post_id' => $post_id ), array( '%d' ) );
 
-        // Insert new keywords (limit to top 10).
+        // Insert new keywords (limit to top 10) in one query.
         $keywords = array_slice( $keywords, 0, 10 );
-
+        $values   = array();
+        $params   = array();
+        $now      = current_time( 'mysql' );
         foreach ( $keywords as $kw ) {
             $keyword      = sanitize_text_field( $kw['keyword'] );
             $new_position = round( (float) $kw['position'], 2 );
-
-            $prev_position   = isset( $prev_positions[ $keyword ] ) ? $prev_positions[ $keyword ] : null;
-            $position_change = null;
-
-            if ( null !== $prev_position ) {
-                $position_change = round( $prev_position - $new_position, 2 );
+            $prev         = isset( $prev_positions[ $keyword ] ) ? $prev_positions[ $keyword ] : null;
+            $change       = null !== $prev ? round( $prev - $new_position, 2 ) : null;
+            $values[]     = '(%d, %s, %d, %d, %f, ' . ( null === $prev ? 'NULL' : '%f' ) . ', ' . ( null === $change ? 'NULL' : '%f' ) . ', %f, %s)';
+            $params[]     = $post_id;
+            $params[]     = $keyword;
+            $params[]     = absint( $kw['impressions'] );
+            $params[]     = absint( $kw['clicks'] );
+            $params[]     = $new_position;
+            if ( null !== $prev ) {
+                $params[] = $prev;
             }
-
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-            $wpdb->insert(
-                $wpdb->prefix . 'scso_keywords',
-                array(
-                    'post_id'         => $post_id,
-                    'keyword'         => $keyword,
-                    'impressions'     => absint( $kw['impressions'] ),
-                    'clicks'          => absint( $kw['clicks'] ),
-                    'avg_position'    => $new_position,
-                    'prev_position'   => $prev_position,
-                    'position_change' => $position_change,
-                    'ctr'             => round( (float) $kw['ctr'], 2 ),
-                    'last_synced'     => current_time( 'mysql' ),
-                ),
-                array( '%d', '%s', '%d', '%d', '%f', '%f', '%f', '%f', '%s' )
-            );
+            if ( null !== $change ) {
+                $params[] = $change;
+            }
+            $params[] = round( (float) $kw['ctr'], 2 );
+            $params[] = $now;
+        }
+        if ( $values ) {
+            // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $values contains only % placeholders / NULL literals; all data is in $params.
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
+            $wpdb->query( $wpdb->prepare(
+                "INSERT INTO {$wpdb->prefix}scso_keywords
+                    (post_id, keyword, impressions, clicks, avg_position, prev_position, position_change, ctr, last_synced)
+                 VALUES " . implode( ', ', $values ),
+                $params
+            ) );
+            // phpcs:enable
         }
     }
 
@@ -251,42 +256,35 @@ class SCSO_DB {
      * @return array Associative array of post_id => keywords.
      */
     public function get_keywords_bulk( $post_ids, $limit = 5 ) {
+        global $wpdb;
+
+        $post_ids = array_values( array_filter( array_map( 'absint', (array) $post_ids ) ) );
         if ( empty( $post_ids ) ) {
             return array();
         }
+        $limit        = max( 1, absint( $limit ) );
+        $placeholders = implode( ',', array_fill( 0, count( $post_ids ), '%d' ) );
 
-        $post_ids = array_map( 'absint', $post_ids );
-        $limit    = absint( $limit );
-        $grouped  = array();
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        $results = $wpdb->get_results( $wpdb->prepare(
+            "SELECT post_id, keyword, impressions, clicks, avg_position, prev_position, position_change, ctr
+             FROM {$wpdb->prefix}scso_keywords
+             WHERE post_id IN ({$placeholders})
+             ORDER BY impressions DESC",
+            $post_ids
+        ) );
 
-        // Query each post individually to avoid dynamic IN clause.
-        foreach ( $post_ids as $post_id ) {
-            if ( $post_id > 0 ) {
-                $keywords = $this->get_keywords( $post_id, $limit );
-                if ( ! empty( $keywords ) ) {
-                    $grouped[ $post_id ] = $keywords;
-                }
+        $grouped = array();
+        foreach ( (array) $results as $row ) {
+            $pid = (int) $row->post_id;
+            if ( ! isset( $grouped[ $pid ] ) ) {
+                $grouped[ $pid ] = array();
+            }
+            if ( count( $grouped[ $pid ] ) < $limit ) {
+                $grouped[ $pid ][] = $row;
             }
         }
-
         return $grouped;
-    }
-
-    /**
-     * Check if keywords table has data.
-     *
-     * @since 1.1.0
-     * @return bool
-     */
-    public function has_keywords() {
-        global $wpdb;
-
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        $count = (int) $wpdb->get_var(
-            "SELECT COUNT(*) FROM {$wpdb->prefix}scso_keywords"
-        );
-
-        return $count > 0;
     }
 
     /**
@@ -309,336 +307,92 @@ class SCSO_DB {
      * @param array $args Query arguments.
      * @return array
      */
+    /**
+     * Shared WHERE clause for opportunity list/count so filters
+     * (including CTR gap) apply before pagination, not in the view.
+     *
+     * @return array [sql, params]
+     */
+    private function opportunities_where( $args ) {
+        global $wpdb;
+
+        $now    = current_time( 'mysql' );
+        $where  = array();
+        $params = array();
+
+        if ( ! empty( $args['money_only'] ) ) {
+            $where[] = 'm.impressions >= 100 AND m.avg_position BETWEEN 5 AND 20 AND m.opportunity_score >= 60 AND m.marked_updated = 0';
+        } else {
+            $where[] = 'm.impressions > 0';
+        }
+
+        if ( ! empty( $args['ctr_gap_only'] ) ) {
+            // Mirrors scso_expected_ctr(): CTR below 70% of expected for position.
+            $where[] = "m.impressions >= 50 AND m.ctr > 0 AND m.ctr < 0.7 * CASE
+                WHEN m.avg_position <= 1 THEN 30
+                WHEN m.avg_position <= 3 THEN 10
+                WHEN m.avg_position <= 5 THEN 5
+                WHEN m.avg_position <= 10 THEN 4
+                WHEN m.avg_position <= 20 THEN 2
+                ELSE 1 END";
+        }
+
+        if ( ! empty( $args['show_snoozed'] ) ) {
+            $where[]  = 'm.snoozed_until > %s';
+            $params[] = $now;
+        } else {
+            $where[]  = '(m.snoozed_until IS NULL OR m.snoozed_until <= %s)';
+            $params[] = $now;
+        }
+
+        if ( ! empty( $args['search'] ) ) {
+            $where[]  = 'p.post_title LIKE %s';
+            $params[] = '%' . $wpdb->esc_like( $args['search'] ) . '%';
+        }
+
+        return array( implode( ' AND ', $where ), $params );
+    }
+
     public function get_opportunities( $args = array() ) {
         global $wpdb;
 
-        $defaults = array(
-            'limit'        => 20,
-            'offset'       => 0,
-            'money_only'   => false,
-            'search'       => '',
-            'show_snoozed' => false,
-        );
+        $args = wp_parse_args( $args, array(
+            'limit' => 20, 'offset' => 0, 'money_only' => false,
+            'search' => '', 'show_snoozed' => false, 'ctr_gap_only' => false,
+        ) );
+        list( $where, $params ) = $this->opportunities_where( $args );
+        $params[] = absint( $args['limit'] );
+        $params[] = absint( $args['offset'] );
 
-        $args   = wp_parse_args( $args, $defaults );
-        $limit  = absint( $args['limit'] );
-        $offset = absint( $args['offset'] );
-        $now    = current_time( 'mysql' );
-
-        // Build query based on filter combination.
-        if ( $args['money_only'] && ! empty( $args['search'] ) && $args['show_snoozed'] ) {
-            // Money + Search + Snoozed.
-            $search_term = '%' . $wpdb->esc_like( $args['search'] ) . '%';
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return $wpdb->get_results(
-                $wpdb->prepare(
-                    "SELECT m.*, p.post_title, p.guid
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions >= 100
-                    AND m.avg_position BETWEEN 5 AND 20
-                    AND m.opportunity_score >= 60
-                    AND m.marked_updated = 0
-                    AND m.snoozed_until > %s
-                    AND p.post_title LIKE %s
-                    ORDER BY m.opportunity_score DESC, m.impressions DESC
-                    LIMIT %d OFFSET %d",
-                    $now,
-                    $search_term,
-                    $limit,
-                    $offset
-                )
-            );
-        } elseif ( $args['money_only'] && ! empty( $args['search'] ) ) {
-            // Money + Search.
-            $search_term = '%' . $wpdb->esc_like( $args['search'] ) . '%';
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return $wpdb->get_results(
-                $wpdb->prepare(
-                    "SELECT m.*, p.post_title, p.guid
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions >= 100
-                    AND m.avg_position BETWEEN 5 AND 20
-                    AND m.opportunity_score >= 60
-                    AND m.marked_updated = 0
-                    AND (m.snoozed_until IS NULL OR m.snoozed_until <= %s)
-                    AND p.post_title LIKE %s
-                    ORDER BY m.opportunity_score DESC, m.impressions DESC
-                    LIMIT %d OFFSET %d",
-                    $now,
-                    $search_term,
-                    $limit,
-                    $offset
-                )
-            );
-        } elseif ( $args['money_only'] && $args['show_snoozed'] ) {
-            // Money + Snoozed.
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return $wpdb->get_results(
-                $wpdb->prepare(
-                    "SELECT m.*, p.post_title, p.guid
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions >= 100
-                    AND m.avg_position BETWEEN 5 AND 20
-                    AND m.opportunity_score >= 60
-                    AND m.marked_updated = 0
-                    AND m.snoozed_until > %s
-                    ORDER BY m.opportunity_score DESC, m.impressions DESC
-                    LIMIT %d OFFSET %d",
-                    $now,
-                    $limit,
-                    $offset
-                )
-            );
-        } elseif ( $args['money_only'] ) {
-            // Money only.
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return $wpdb->get_results(
-                $wpdb->prepare(
-                    "SELECT m.*, p.post_title, p.guid
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions >= 100
-                    AND m.avg_position BETWEEN 5 AND 20
-                    AND m.opportunity_score >= 60
-                    AND m.marked_updated = 0
-                    AND (m.snoozed_until IS NULL OR m.snoozed_until <= %s)
-                    ORDER BY m.opportunity_score DESC, m.impressions DESC
-                    LIMIT %d OFFSET %d",
-                    $now,
-                    $limit,
-                    $offset
-                )
-            );
-        } elseif ( ! empty( $args['search'] ) && $args['show_snoozed'] ) {
-            // Search + Snoozed.
-            $search_term = '%' . $wpdb->esc_like( $args['search'] ) . '%';
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return $wpdb->get_results(
-                $wpdb->prepare(
-                    "SELECT m.*, p.post_title, p.guid
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions > 0
-                    AND m.snoozed_until > %s
-                    AND p.post_title LIKE %s
-                    ORDER BY m.opportunity_score DESC, m.impressions DESC
-                    LIMIT %d OFFSET %d",
-                    $now,
-                    $search_term,
-                    $limit,
-                    $offset
-                )
-            );
-        } elseif ( ! empty( $args['search'] ) ) {
-            // Search only.
-            $search_term = '%' . $wpdb->esc_like( $args['search'] ) . '%';
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return $wpdb->get_results(
-                $wpdb->prepare(
-                    "SELECT m.*, p.post_title, p.guid
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions > 0
-                    AND (m.snoozed_until IS NULL OR m.snoozed_until <= %s)
-                    AND p.post_title LIKE %s
-                    ORDER BY m.opportunity_score DESC, m.impressions DESC
-                    LIMIT %d OFFSET %d",
-                    $now,
-                    $search_term,
-                    $limit,
-                    $offset
-                )
-            );
-        } elseif ( $args['show_snoozed'] ) {
-            // Snoozed only.
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return $wpdb->get_results(
-                $wpdb->prepare(
-                    "SELECT m.*, p.post_title, p.guid
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions > 0
-                    AND m.snoozed_until > %s
-                    ORDER BY m.opportunity_score DESC, m.impressions DESC
-                    LIMIT %d OFFSET %d",
-                    $now,
-                    $limit,
-                    $offset
-                )
-            );
-        }
-
-        // Default: no filters.
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        return $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT m.*, p.post_title, p.guid
-                FROM {$wpdb->prefix}scso_metrics m
-                INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                WHERE m.impressions > 0
-                AND (m.snoozed_until IS NULL OR m.snoozed_until <= %s)
-                ORDER BY m.opportunity_score DESC, m.impressions DESC
-                LIMIT %d OFFSET %d",
-                $now,
-                $limit,
-                $offset
-            )
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        return $wpdb->get_results( $wpdb->prepare(
+            "SELECT m.*, p.post_title, p.guid
+             FROM {$wpdb->prefix}scso_metrics m
+             INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
+             WHERE {$where}
+             ORDER BY m.opportunity_score DESC, m.impressions DESC
+             LIMIT %d OFFSET %d",
+            $params
+        ) );
     }
 
-    /**
-     * Count opportunities with optional filters.
-     *
-     * @since 1.0.0
-     * @since 1.2.5 Rewritten to use fixed query patterns
-     * @param array $args Query arguments.
-     * @return int
-     */
     public function count_opportunities( $args = array() ) {
         global $wpdb;
 
-        $defaults = array(
-            'money_only'   => false,
-            'search'       => '',
-            'show_snoozed' => false,
-        );
+        $args = wp_parse_args( $args, array(
+            'money_only' => false, 'search' => '',
+            'show_snoozed' => false, 'ctr_gap_only' => false,
+        ) );
+        list( $where, $params ) = $this->opportunities_where( $args );
 
-        $args = wp_parse_args( $args, $defaults );
-        $now  = current_time( 'mysql' );
-
-        // Build query based on filter combination.
-        if ( $args['money_only'] && ! empty( $args['search'] ) && $args['show_snoozed'] ) {
-            // Money + Search + Snoozed.
-            $search_term = '%' . $wpdb->esc_like( $args['search'] ) . '%';
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return (int) $wpdb->get_var(
-                $wpdb->prepare(
-                    "SELECT COUNT(*)
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions >= 100
-                    AND m.avg_position BETWEEN 5 AND 20
-                    AND m.opportunity_score >= 60
-                    AND m.marked_updated = 0
-                    AND m.snoozed_until > %s
-                    AND p.post_title LIKE %s",
-                    $now,
-                    $search_term
-                )
-            );
-        } elseif ( $args['money_only'] && ! empty( $args['search'] ) ) {
-            // Money + Search.
-            $search_term = '%' . $wpdb->esc_like( $args['search'] ) . '%';
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return (int) $wpdb->get_var(
-                $wpdb->prepare(
-                    "SELECT COUNT(*)
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions >= 100
-                    AND m.avg_position BETWEEN 5 AND 20
-                    AND m.opportunity_score >= 60
-                    AND m.marked_updated = 0
-                    AND (m.snoozed_until IS NULL OR m.snoozed_until <= %s)
-                    AND p.post_title LIKE %s",
-                    $now,
-                    $search_term
-                )
-            );
-        } elseif ( $args['money_only'] && $args['show_snoozed'] ) {
-            // Money + Snoozed.
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return (int) $wpdb->get_var(
-                $wpdb->prepare(
-                    "SELECT COUNT(*)
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions >= 100
-                    AND m.avg_position BETWEEN 5 AND 20
-                    AND m.opportunity_score >= 60
-                    AND m.marked_updated = 0
-                    AND m.snoozed_until > %s",
-                    $now
-                )
-            );
-        } elseif ( $args['money_only'] ) {
-            // Money only.
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return (int) $wpdb->get_var(
-                $wpdb->prepare(
-                    "SELECT COUNT(*)
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions >= 100
-                    AND m.avg_position BETWEEN 5 AND 20
-                    AND m.opportunity_score >= 60
-                    AND m.marked_updated = 0
-                    AND (m.snoozed_until IS NULL OR m.snoozed_until <= %s)",
-                    $now
-                )
-            );
-        } elseif ( ! empty( $args['search'] ) && $args['show_snoozed'] ) {
-            // Search + Snoozed.
-            $search_term = '%' . $wpdb->esc_like( $args['search'] ) . '%';
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return (int) $wpdb->get_var(
-                $wpdb->prepare(
-                    "SELECT COUNT(*)
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions > 0
-                    AND m.snoozed_until > %s
-                    AND p.post_title LIKE %s",
-                    $now,
-                    $search_term
-                )
-            );
-        } elseif ( ! empty( $args['search'] ) ) {
-            // Search only.
-            $search_term = '%' . $wpdb->esc_like( $args['search'] ) . '%';
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return (int) $wpdb->get_var(
-                $wpdb->prepare(
-                    "SELECT COUNT(*)
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions > 0
-                    AND (m.snoozed_until IS NULL OR m.snoozed_until <= %s)
-                    AND p.post_title LIKE %s",
-                    $now,
-                    $search_term
-                )
-            );
-        } elseif ( $args['show_snoozed'] ) {
-            // Snoozed only.
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            return (int) $wpdb->get_var(
-                $wpdb->prepare(
-                    "SELECT COUNT(*)
-                    FROM {$wpdb->prefix}scso_metrics m
-                    INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                    WHERE m.impressions > 0
-                    AND m.snoozed_until > %s",
-                    $now
-                )
-            );
-        }
-
-        // Default: no filters.
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        return (int) $wpdb->get_var(
-            $wpdb->prepare(
-                "SELECT COUNT(*)
-                FROM {$wpdb->prefix}scso_metrics m
-                INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
-                WHERE m.impressions > 0
-                AND (m.snoozed_until IS NULL OR m.snoozed_until <= %s)",
-                $now
-            )
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        return (int) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COUNT(*)
+             FROM {$wpdb->prefix}scso_metrics m
+             INNER JOIN {$wpdb->posts} p ON m.post_id = p.ID
+             WHERE {$where}",
+            $params
+        ) );
     }
 
     /**
@@ -699,136 +453,17 @@ class SCSO_DB {
     }
 
     /**
-     * Upsert metrics data.
-     *
-     * @param int    $post_id    Post ID.
-     * @param string $url        URL.
-     * @param array  $data       Metrics data.
-     * @param array  $score_data Score data.
-     */
-    public function upsert( $post_id, $url, $data, $score_data ) {
-        global $wpdb;
-
-        $post_id       = absint( $post_id );
-        $prev_position = $this->get_previous_position( $post_id );
-        $new_position  = (float) $data['position'];
-
-        $position_change = null;
-        if ( null !== $prev_position ) {
-            $position_change = round( $prev_position - $new_position, 2 );
-        }
-
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        $wpdb->replace(
-            $wpdb->prefix . 'scso_metrics',
-            array(
-                'post_id'            => $post_id,
-                'url'                => esc_url_raw( $url ),
-                'impressions'        => absint( $data['impressions'] ),
-                'clicks'             => absint( $data['clicks'] ),
-                'avg_position'       => $new_position,
-                'prev_position'      => $prev_position,
-                'position_change'    => $position_change,
-                'ctr'                => (float) $data['ctr'],
-                'opportunity_score'  => absint( $score_data['score'] ),
-                'opportunity_reason' => sanitize_text_field( $score_data['reason'] ),
-                'last_synced'        => current_time( 'mysql' ),
-            )
-        );
-    }
-
-    /**
-     * Calculate opportunity score.
-     *
-     * @param array $data Metrics data.
-     * @return array Score and reason.
-     */
-    public function calculate_score( $data ) {
-        $impressions = absint( $data['impressions'] );
-        $position    = (float) $data['position'];
-        $ctr         = (float) $data['ctr'];
-
-        $score  = 0;
-        $reason = '';
-
-        if ( $position <= 3 ) {
-            $score += 10;
-            $reason = 'Already in top 3';
-        } elseif ( $position <= 5 ) {
-            $score += 30;
-            $reason = 'Close to top 3';
-        } elseif ( $position <= 10 ) {
-            $score += 40;
-            $reason = 'Page 1, can reach top 5';
-        } elseif ( $position <= 20 ) {
-            $score += 35;
-            $reason = 'Page 2, can reach page 1';
-        } elseif ( $position <= 30 ) {
-            $score += 20;
-            $reason = 'Page 3, needs work';
-        } else {
-            $score += 5;
-            $reason = 'Low visibility';
-        }
-
-        if ( $impressions >= 1000 ) {
-            $score += 30;
-        } elseif ( $impressions >= 500 ) {
-            $score += 25;
-        } elseif ( $impressions >= 100 ) {
-            $score += 20;
-        } elseif ( $impressions >= 50 ) {
-            $score += 15;
-        } elseif ( $impressions >= 10 ) {
-            $score += 10;
-        } else {
-            $score += 5;
-        }
-
-        $expected_ctr = $this->expected_ctr( $position );
-        if ( $ctr > 0 && $ctr < $expected_ctr * 0.5 ) {
-            $score += 30;
-        } elseif ( $ctr > 0 && $ctr < $expected_ctr * 0.7 ) {
-            $score += 20;
-        } elseif ( $ctr > 0 && $ctr < $expected_ctr ) {
-            $score += 10;
-        }
-
-        return array(
-            'score'  => min( 100, $score ),
-            'reason' => $reason,
-        );
-    }
-
-    /**
-     * Get expected CTR for position.
-     *
-     * @param float $position Position.
-     * @return float Expected CTR.
-     */
-    private function expected_ctr( $position ) {
-        if ( $position <= 1 ) {
-            return 30;
-        }
-        if ( $position <= 3 ) {
-            return 10;
-        }
-        if ( $position <= 5 ) {
-            return 5;
-        }
-        if ( $position <= 10 ) {
-            return 2.5;
-        }
-        return 1;
-    }
-
-    /**
      * Get stats for dashboard.
      *
      * @return array
      */
     public function stats() {
         global $wpdb;
+
+        $cached = wp_cache_get( 'scso_stats', 'scso' );
+        if ( false !== $cached ) {
+            return $cached;
+        }
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
         $posts_with_traffic = (int) $wpdb->get_var(
@@ -863,7 +498,7 @@ class SCSO_DB {
             );
         }
 
-        return array(
+        $stats = array(
             'posts_with_traffic' => $posts_with_traffic,
             'high_opportunity'   => $high_opportunity,
             'total_keywords'     => $total_keywords,
@@ -871,6 +506,8 @@ class SCSO_DB {
             'positions_dropped'  => $positions_dropped,
             'last_synced'        => $last_synced,
         );
+        wp_cache_set( 'scso_stats', $stats, 'scso', 300 );
+        return $stats;
     }
 
     /**
@@ -947,22 +584,4 @@ class SCSO_DB {
         $wpdb->delete( $wpdb->prefix . 'scso_keywords', array( 'post_id' => $post_id ), array( '%d' ) );
     }
 
-    /**
-     * Cleanup old data.
-     *
-     * @param int $days Days to keep.
-     */
-    public function cleanup_old_data( $days = 90 ) {
-        global $wpdb;
-
-        $cutoff = gmdate( 'Y-m-d H:i:s', strtotime( '-' . absint( $days ) . ' days' ) );
-
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        $wpdb->query(
-            $wpdb->prepare(
-                "DELETE FROM {$wpdb->prefix}scso_metrics WHERE last_synced < %s",
-                $cutoff
-            )
-        );
-    }
 }

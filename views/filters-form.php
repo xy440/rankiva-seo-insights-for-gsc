@@ -22,13 +22,13 @@ if ( ! defined('ABSPATH') ) exit;
         
         <div class="scso-search-wrapper">
             <input type="hidden" name="page" value="scso-opportunities">
-            <input type="search" class="scso-search-input" name="s" placeholder="<?php esc_html_e('Search post title', 'rankiva-seo-insights-for-gsc'); ?>" value="<?php echo esc_attr($search); ?>">
+            <input type="search" class="scso-search-input" name="s" placeholder="<?php esc_attr_e('Search post title', 'rankiva-seo-insights-for-gsc'); ?>" value="<?php echo esc_attr($search); ?>">
         </div>
         
         <div class="scso-filter-group">
             <div class="scso-filter-checkbox">
                 <input type="checkbox" name="money_only" value="1" <?php checked($money_only); ?>>
-                <label for="money-posts">💰 <?php esc_html_e('Money posts only', 'rankiva-seo-insights-for-gsc'); ?><span class="scso-tooltip" data-tip="<?php esc_html_e('Money Posts are pages that already receive strong impressions and rank between positions 5–20 in Google. These posts usually deliver the fastest SEO wins.', 'rankiva-seo-insights-for-gsc'); ?>">ⓘ</span></label>
+                <label for="money-posts">💰 <?php esc_html_e('Money posts only', 'rankiva-seo-insights-for-gsc'); ?><span class="scso-tooltip" data-tip="<?php esc_attr_e('Money Posts are pages that already receive strong impressions and rank between positions 5–20 in Google. These posts usually deliver the fastest SEO wins.', 'rankiva-seo-insights-for-gsc'); ?>">ⓘ</span></label>
             </div>
             <div class="scso-filter-checkbox">
                 <input type="checkbox" name="show_snoozed" value="1" <?php checked($show_snoozed); ?>>

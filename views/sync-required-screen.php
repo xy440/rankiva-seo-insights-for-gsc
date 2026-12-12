@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) exit;
  */
 ?>
 
-<div class="scso-container">
+<div class="scso-container"<?php echo !empty($scso_auto_sync) ? ' data-scso-auto-sync="1"' : ''; ?>>
         <div class="scso-card">
             <div class="scso-logo-section">
                 <div class="scso-logo">

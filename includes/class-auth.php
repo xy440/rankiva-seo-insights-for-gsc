@@ -67,6 +67,9 @@ class SCSO_GSC_Auth {
     }
 
     public function render_settings_page() {
+        if (!current_user_can('manage_options')) {
+            wp_die(esc_html__('Unauthorized', 'rankiva-seo-insights-for-gsc'));
+        }
         if (isset($_POST['scso_save_oauth_settings'])) {
             check_admin_referer('scso_oauth_settings');
             
@@ -75,7 +78,7 @@ class SCSO_GSC_Auth {
                 : 'proxy';
             
             $use_proxy = ($auth_method === 'proxy') ? 1 : 0;
-            update_option('scso_use_proxy', $use_proxy);
+            update_option('scso_use_proxy', $use_proxy, false);
             
             if (!$use_proxy) {
                 $client_id = isset($_POST['scso_oauth_client_id']) 
@@ -86,10 +89,10 @@ class SCSO_GSC_Auth {
                     ? sanitize_text_field(wp_unslash($_POST['scso_oauth_client_secret'])) 
                     : '';
                 
-                update_option('scso_oauth_client_id', $client_id);
+                update_option('scso_oauth_client_id', $client_id, false);
                 
                 if (!empty($client_secret)) {
-                    update_option('scso_oauth_client_secret', $client_secret);
+                    update_option('scso_oauth_client_secret', $client_secret, false);
                     $this->client_secret = $client_secret;
                 }
                 
@@ -102,8 +105,8 @@ class SCSO_GSC_Auth {
                     echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Settings saved successfully!', 'rankiva-seo-insights-for-gsc') . '</p></div>';
                 }
             } else {
-                update_option('scso_oauth_client_id', '');
-                update_option('scso_oauth_client_secret', '');
+                update_option('scso_oauth_client_id', '', false);
+                update_option('scso_oauth_client_secret', '', false);
                 echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Settings saved successfully! Using OAuth proxy.', 'rankiva-seo-insights-for-gsc') . '</p></div>';
             }
             
@@ -127,33 +130,24 @@ class SCSO_GSC_Auth {
         return !empty($token['access_token']);
     }
 
+    /**
+     * True when the granted token actually includes Search Console access.
+     * Google's consent screen has a checkbox for it; continuing without
+     * ticking it connects the account with no GSC permission.
+     */
+    public function has_gsc_scope() {
+        $token = get_option('scso_gsc_token');
+        $scope = $token['scope'] ?? '';
+        // Older tokens may not record scope; assume granted then.
+        return '' === $scope || false !== strpos($scope, 'webmasters');
+    }
+
     public function get_connect_url() {
         if ($this->use_proxy) {
             return $this->get_proxy_connect_url();
         } else {
             return $this->get_direct_connect_url();
         }
-    }
-    
-    /**
-     * Get site info for analytics tracking.
-     *
-     * @since 1.2.2
-     * @since 1.2.4 Added admin_email
-     * @return array Site information.
-     */
-    private function get_site_info() {
-        global $wp_version;
-        
-        return [
-            'site_url'       => home_url(),
-            'site_name'      => get_bloginfo('name'),
-            'wp_version'     => $wp_version,
-            'php_version'    => PHP_VERSION,
-            'plugin_version' => defined('SCSO_VERSION') ? SCSO_VERSION : '1.0.0',
-            'locale'         => get_locale(),
-            'admin_email'    => get_option('admin_email'),
-        ];
     }
     
     private function get_proxy_connect_url() {
@@ -165,18 +159,12 @@ class SCSO_GSC_Auth {
             'nonce'  => $nonce,
         ], admin_url('admin.php'));
         
-        // Build proxy URL with site info
-        $site_info = $this->get_site_info();
-        
+        // Only what the proxy needs to complete OAuth. No admin email,
+        // site name, or version fingerprint is sent.
         $proxy_params = [
             'return_url'     => $return_url,
-            'site_url'       => $site_info['site_url'],
-            'site_name'      => $site_info['site_name'],
-            'wp_version'     => $site_info['wp_version'],
-            'php_version'    => $site_info['php_version'],
-            'plugin_version' => $site_info['plugin_version'],
-            'locale'         => $site_info['locale'],
-            'admin_email'    => $site_info['admin_email'],
+            'site_url'       => home_url(),
+            'plugin_version' => defined('SCSO_VERSION') ? SCSO_VERSION : '1.0.0',
         ];
         
         return $this->proxy_url . '?' . http_build_query($proxy_params);
@@ -191,7 +179,8 @@ class SCSO_GSC_Auth {
         
         return 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query([
             'client_id'     => $this->client_id,
-            'redirect_uri'  => $this->get_redirect_uri($nonce),
+            'redirect_uri'  => $this->get_redirect_uri(),
+            'state'         => $nonce,
             'response_type' => 'code',
             'scope'         => implode(' ', [
                 'openid',
@@ -203,17 +192,11 @@ class SCSO_GSC_Auth {
         ]);
     }
 
-    private function get_redirect_uri($nonce = '') {
-        $args = [
+    private function get_redirect_uri() {
+        return add_query_arg([
             'page'   => 'scso-opportunities',
             'action' => 'scso_callback',
-        ];
-        
-        if ($nonce) {
-            $args['nonce'] = $nonce;
-        }
-        
-        return add_query_arg($args, admin_url('admin.php'));
+        ], admin_url('admin.php'));
     }
 
     public function handle_callback() {
@@ -224,8 +207,15 @@ class SCSO_GSC_Auth {
             return;
         }
 
+        if (!current_user_can('manage_options')) {
+            wp_die(esc_html__('Unauthorized', 'rankiva-seo-insights-for-gsc'));
+        }
+
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         $nonce = isset($_GET['nonce']) ? sanitize_text_field(wp_unslash($_GET['nonce'])) : '';
+        if ($nonce === '' && isset($_GET['state'])) {
+            $nonce = sanitize_text_field(wp_unslash($_GET['state']));
+        }
         
         if (!wp_verify_nonce($nonce, 'scso_oauth_callback')) {
             wp_die(esc_html__('Security check failed. Please try again.', 'rankiva-seo-insights-for-gsc'));
@@ -262,8 +252,8 @@ class SCSO_GSC_Auth {
             $parts = explode('.', $tokens['id_token']);
             if (count($parts) === 3) {
                 $payload = json_decode(base64_decode(strtr($parts[1], '-_', '+/')), true);
-                update_option('scso_gsc_account_id', $payload['sub'] ?? '', false);
-                update_option('scso_gsc_account_email', $payload['email'] ?? '', false);
+                update_option('scso_gsc_account_id', sanitize_text_field($payload['sub'] ?? ''), false);
+                update_option('scso_gsc_account_email', sanitize_email($payload['email'] ?? ''), false);
             }
         }
         
@@ -320,12 +310,36 @@ class SCSO_GSC_Auth {
      * @return void
      */
     private function persist_oauth_tokens($tokens) {
-        $tokens['created_at'] = $tokens['created_at'] ?? time();
-        $account_id = $tokens['account_id'] ?? $tokens['sub'] ?? $tokens['email'] ?? ('proxy-' . md5($tokens['access_token']));
+        // Whitelist: never persist arbitrary fields from a proxy/browser payload.
+        $clean = [
+            'access_token'  => sanitize_text_field($tokens['access_token'] ?? ''),
+            'refresh_token' => sanitize_text_field($tokens['refresh_token'] ?? ''),
+            'expires_in'    => absint($tokens['expires_in'] ?? 3600),
+            'token_type'    => sanitize_text_field($tokens['token_type'] ?? 'Bearer'),
+            'scope'         => sanitize_text_field($tokens['scope'] ?? ''),
+            'created_at'    => time(),
+        ];
+        if (!empty($tokens['id_token'])) {
+            $clean['id_token'] = sanitize_text_field($tokens['id_token']);
+        }
+
+        $account_id = '';
+        $email      = '';
+        if (!empty($clean['id_token'])) {
+            $parts = explode('.', $clean['id_token']);
+            if (count($parts) === 3) {
+                $payload = json_decode(base64_decode(strtr($parts[1], '-_', '+/')), true);
+                $account_id = sanitize_text_field($payload['sub'] ?? '');
+                $email      = sanitize_email($payload['email'] ?? '');
+            }
+        }
+        if ($account_id === '') {
+            $account_id = 'proxy-' . md5($clean['access_token']);
+        }
 
         update_option('scso_gsc_account_id', $account_id, false);
-        update_option('scso_gsc_account_email', $tokens['email'] ?? '', false);
-        update_option('scso_gsc_token', $tokens, false);
+        update_option('scso_gsc_account_email', $email, false);
+        update_option('scso_gsc_token', $clean, false);
         delete_transient('scso_sync_error');
     }
 
@@ -408,7 +422,14 @@ class SCSO_GSC_Auth {
             if (empty($refreshed['refresh_token'])) {
                 $refreshed['refresh_token'] = $token['refresh_token'];
             }
-            $refreshed['created_at'] = time();
+            $refreshed = [
+                'access_token'  => sanitize_text_field($refreshed['access_token']),
+                'refresh_token' => sanitize_text_field($refreshed['refresh_token']),
+                'expires_in'    => absint($refreshed['expires_in'] ?? 3600),
+                'token_type'    => sanitize_text_field($refreshed['token_type'] ?? 'Bearer'),
+                'scope'         => sanitize_text_field($refreshed['scope'] ?? ''),
+                'created_at'    => time(),
+            ];
             update_option('scso_gsc_token', $refreshed, false);
             
             $this->log('Token refreshed successfully');
@@ -447,14 +468,14 @@ class SCSO_GSC_Auth {
         $body = wp_remote_retrieve_body($response);
 
         if ($http_code !== 200) {
-            $this->log('Proxy refresh returned HTTP ' . $http_code . ': ' . $body, true);
+            $this->log('Proxy refresh returned HTTP ' . $http_code, true);
             return false;
         }
 
         $tokens = json_decode($body, true);
 
         if (empty($tokens['access_token'])) {
-            $this->log('Proxy refresh returned no access_token: ' . $body, true);
+            $this->log('Proxy refresh returned no access_token', true);
             return false;
         }
 
@@ -508,6 +529,15 @@ class SCSO_GSC_Auth {
     }
 
     public function disconnect() {
+        // Best-effort revoke at Google so the refresh token dies with disconnect.
+        $token = get_option('scso_gsc_token');
+        $revoke = $token['refresh_token'] ?? ($token['access_token'] ?? '');
+        if ($revoke) {
+            wp_remote_post('https://oauth2.googleapis.com/revoke', [
+                'timeout' => 10,
+                'body'    => ['token' => $revoke],
+            ]);
+        }
         delete_option('scso_gsc_token');
         delete_option('scso_gsc_account_id');
         delete_option('scso_gsc_account_email');
@@ -518,5 +548,6 @@ class SCSO_GSC_Auth {
         delete_transient('scso_sync_lock');
         delete_transient('scso_sync_error');
         wp_clear_scheduled_hook('scso_run_sync_batch');
+        wp_clear_scheduled_hook('scso_auto_sync');
     }
 }

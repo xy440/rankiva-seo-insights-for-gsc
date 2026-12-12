@@ -1,302 +1,855 @@
-#, fuzzy
+# Copyright (C) 2026 theme-x
+# This file is distributed under the GPLv3.
 msgid ""
 msgstr ""
-"Project-Id-Version: Rankiva – SEO Insights for Google Search Console\n"
-"Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2025-12-21 02:18+0000\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: \n"
-"Language: \n"
-"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"X-Generator: Loco https://localise.biz/\n"
-"X-Loco-Version: 2.8.0; wp-6.9; php-8.4.10\n"
-"X-Domain: search-console-seo-opportunities"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"POT-Creation-Date: 2026-12-12T07:46:55+00:00\n"
+"Project-Id-Version: Rankiva – SEO & Keyword Insights for Google Search Console 1.3.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/rankiva-seo-insights-for-gsc\n"
+"X-Domain: rankiva-seo-insights-for-gsc\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
-#: views/connect-screen.php:47
-msgid "Always up-to-date with your latest search performance"
+#. Plugin Name of the plugin
+#: rankiva-seo-insights-for-gsc.php:3
+msgid "Rankiva – SEO & Keyword Insights for Google Search Console"
 msgstr ""
 
-#. Author of the plugin
-msgid "Anwar Hossain"
-msgstr ""
-
-#: views/opportunities-list.php:86
-msgid "Clicks"
-msgstr ""
-
-#: views/connect-screen.php:54
-msgid "Connect Google Search Console"
-msgstr ""
-
-#: views/connection-status.php:16
-msgid "Connected to Google Search Console"
-msgstr ""
-
-#: views/opportunities-list.php:94
-msgid "CTR"
-msgstr ""
-
-#: views/filters-form.php:39
-msgid "CTR gap only"
-msgstr ""
-
-#: views/opportunities-list.php:109
-msgid "CTR gap:"
-msgstr ""
-
-#: views/connection-status.php:20
-msgid "Data pending verification. Please run a sync."
-msgstr ""
-
-#: views/sync-required-screen.php:60 views/header.php:19
-msgid "Disconnect"
-msgstr ""
-
-#: search-console-seo-opportunities.php:136
-msgid "Disconnect Google Search Console?"
-msgstr ""
-
-#: views/connect-screen.php:32
-msgid "Discover Hidden Opportunities"
-msgstr ""
-
-#: views/opportunities-list.php:54 views/opportunities-list.php:131
-msgid "Edit"
+#. Plugin URI of the plugin
+#: rankiva-seo-insights-for-gsc.php:4
+msgid "https://wordpress.org/plugins/rankiva-seo-insights-for-gsc/"
 msgstr ""
 
 #. Description of the plugin
-msgid "Find posts Google already likes but are underperforming"
+#: rankiva-seo-insights-for-gsc.php:5
+msgid "Get actionable SEO insights from Google Search Console to identify underperforming content with keyword-level insights!"
 msgstr ""
 
-#: views/connect-screen.php:33
-msgid "Find posts ranking well but underperforming"
+#. Author of the plugin
+#: rankiva-seo-insights-for-gsc.php:7
+msgid "theme-x"
 msgstr ""
 
-#: views/connect-screen.php:40
-msgid "Get actionable insights to improve CTR and rankings"
+#. Author URI of the plugin
+#: rankiva-seo-insights-for-gsc.php:8
+msgid "https://theme-x.org/"
+msgstr ""
+
+#: includes/class-admin-page.php:71
+#: includes/class-admin-page.php:72
+#: views/connect-screen.php:21
+#: views/sync-required-screen.php:23
+msgid "Rankiva"
+msgstr ""
+
+#: includes/class-admin-page.php:81
+#: includes/class-admin-page.php:82
+msgid "Site Audit"
+msgstr ""
+
+#: includes/class-admin-page.php:99
+msgid "Settings saved."
+msgstr ""
+
+#: includes/class-admin-page.php:106
+msgid "Rankiva Site Audit"
+msgstr ""
+
+#: includes/class-admin-page.php:110
+msgid "Weekly email digest"
+msgstr ""
+
+#: includes/class-admin-page.php:111
+msgid "Once a week Rankiva emails the site admin the top SEO fixes for this site. Connected sites sync Search Console data automatically every day."
+msgstr ""
+
+#: includes/class-admin-page.php:116
+msgid "Send me the weekly SEO digest"
+msgstr ""
+
+#: includes/class-admin-page.php:118
+msgid "Save"
+msgstr ""
+
+#: includes/class-admin-page.php:169
+msgid "Rankiva has been tracking your Search Console opportunities for a week. If it helped you find posts worth updating, a quick review helps other site owners find it too."
+msgstr ""
+
+#: includes/class-admin-page.php:171
+msgid "Leave a review"
+msgstr ""
+
+#: includes/class-assets.php:90
+msgid "Starting sync…"
+msgstr ""
+
+#: includes/class-assets.php:91
+msgid "Syncing…"
+msgstr ""
+
+#: includes/class-assets.php:92
+msgid "Sync completed!"
+msgstr ""
+
+#: includes/class-assets.php:93
+msgid "processed posts"
+msgstr ""
+
+#: includes/class-assets.php:94
+msgid "Sync failed"
+msgstr ""
+
+#: includes/class-assets.php:95
+msgid "Disconnect Google Search Console?"
+msgstr ""
+
+#: includes/class-assets.php:96
+msgid "Initializing…"
+msgstr ""
+
+#: includes/class-audit.php:134
+msgid "(no title)"
+msgstr ""
+
+#: includes/class-audit.php:143
+msgid "No internal links point to this post"
+msgstr ""
+
+#. translators: %d: word count
+#: includes/class-audit.php:150
+#, php-format
+msgid "Only %d words"
+msgstr ""
+
+#. translators: %d: days since last update
+#: includes/class-audit.php:159
+#, php-format
+msgid "Not updated in %d days"
+msgstr ""
+
+#: includes/class-audit.php:165
+msgid "No meta description set"
+msgstr ""
+
+#. translators: %d: title length in characters
+#: includes/class-audit.php:172
+#, php-format
+msgid "Title is %d characters (aim for 30–60)"
+msgstr ""
+
+#: includes/class-audit.php:178
+#: includes/class-audit.php:245
+msgid "No featured image"
+msgstr ""
+
+#: includes/class-audit.php:182
+msgid "Set to noindex in your SEO plugin"
+msgstr ""
+
+#: includes/class-audit.php:186
+msgid "Links to no other post on your site"
+msgstr ""
+
+#: includes/class-audit.php:210
+msgid "Orphan posts (no links from other posts)"
+msgstr ""
+
+#: includes/class-audit.php:211
+msgid "No other post content links to these (menu/widget links are not counted). Google finds them late and ranks them lower — add internal links from related posts."
+msgstr ""
+
+#: includes/class-audit.php:215
+msgid "Hidden from Google (noindex)"
+msgstr ""
+
+#: includes/class-audit.php:216
+msgid "These posts tell Google not to index them. Remove noindex unless that is intentional."
+msgstr ""
+
+#: includes/class-audit.php:220
+msgid "Thin content"
+msgstr ""
+
+#: includes/class-audit.php:221
+msgid "Very short posts rarely rank. Expand them or merge them into a stronger post."
+msgstr ""
+
+#: includes/class-audit.php:225
+msgid "Stale content"
+msgstr ""
+
+#: includes/class-audit.php:226
+msgid "Not updated in over a year. Refreshing proven posts is usually the fastest traffic win."
+msgstr ""
+
+#: includes/class-audit.php:230
+msgid "Missing meta description"
+msgstr ""
+
+#: includes/class-audit.php:231
+msgid "Google writes its own snippet when you do not. A written description usually earns more clicks."
+msgstr ""
+
+#: includes/class-audit.php:235
+msgid "Title too long or too short"
+msgstr ""
+
+#: includes/class-audit.php:236
+msgid "Titles over ~60 characters get cut off in Google. Under 30 usually wastes ranking space."
+msgstr ""
+
+#: includes/class-audit.php:240
+msgid "No internal links out"
+msgstr ""
+
+#: includes/class-audit.php:241
+msgid "These posts link to nothing else on your site. Internal links spread ranking strength."
+msgstr ""
+
+#: includes/class-audit.php:246
+msgid "Featured images drive clicks from social shares and Google Discover."
+msgstr ""
+
+#: includes/class-auth.php:61
+#: includes/class-auth.php:62
+#: views/oauth-settings.php:19
+msgid "OAuth Settings"
+msgstr ""
+
+#: includes/class-auth.php:71
+#: includes/class-auth.php:199
+#: includes/class-auth.php:357
+msgid "Unauthorized"
+msgstr ""
+
+#: includes/class-auth.php:103
+msgid "Warning: Custom OAuth selected but credentials are incomplete."
+msgstr ""
+
+#: includes/class-auth.php:105
+msgid "Settings saved successfully!"
+msgstr ""
+
+#: includes/class-auth.php:110
+msgid "Settings saved successfully! Using OAuth proxy."
+msgstr ""
+
+#: includes/class-auth.php:116
+msgid "OAuth method changed. Please reconnect your Google Search Console account."
+msgstr ""
+
+#: includes/class-auth.php:209
+msgid "Security check failed. Please try again."
+msgstr ""
+
+#: includes/class-auth.php:214
+msgid "Google authorization was cancelled."
+msgstr ""
+
+#: includes/class-auth.php:228
+msgid "Missing authorization code from Google."
+msgstr ""
+
+#: includes/class-auth.php:234
+msgid "Failed to exchange authorization code for tokens."
+msgstr ""
+
+#: includes/class-auth.php:365
+#: views/oauth-callback-proxy.php:84
+#: views/oauth-callback-proxy.php:91
+#: views/oauth-callback-proxy.php:119
+msgid "Invalid OAuth response."
+msgstr ""
+
+#. translators: %s: site name
+#: includes/class-scheduler.php:98
+#, php-format
+msgid "Your weekly SEO check for %s"
+msgstr ""
+
+#. translators: 1: score, 2: posts scanned
+#: includes/class-scheduler.php:104
+#, php-format
+msgid "Site health score: %1$d/100 (based on %2$d published posts)"
+msgstr ""
+
+#: includes/class-scheduler.php:111
+msgid "⚠️ URGENT: Settings > Reading is set to discourage search engines from indexing this site. Google is being told to stay away."
+msgstr ""
+
+#: includes/class-scheduler.php:134
+msgid "post"
+msgid_plural "posts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/class-scheduler.php:144
+msgid "No content issues found this week. Nice work."
+msgstr ""
+
+#: includes/class-scheduler.php:152
+msgid "🎯 Top Google Search Console opportunities:"
+msgstr ""
+
+#: includes/class-scheduler.php:166
+msgid "Connect Google Search Console in Rankiva to also see which posts Google already ranks — and which ones are closest to page 1."
+msgstr ""
+
+#. translators: %s: dashboard URL
+#: includes/class-scheduler.php:172
+#, php-format
+msgid "Open your Rankiva dashboard: %s"
+msgstr ""
+
+#. translators: %s: audit URL
+#: includes/class-scheduler.php:177
+#, php-format
+msgid "Full site audit: %s"
+msgstr ""
+
+#: includes/class-scheduler.php:181
+msgid "You receive this once a week from the Rankiva plugin. Turn it off any time on the Rankiva > Site Audit page."
+msgstr ""
+
+#. translators: 1: site name, 2: score
+#: includes/class-scheduler.php:185
+#, php-format
+msgid "[%1$s] Weekly SEO check — health score %2$d/100"
+msgstr ""
+
+#: includes/class-sync.php:162
+msgid "Google Search Console sync failed. Please try again later."
+msgstr ""
+
+#: rankiva-seo-insights-for-gsc.php:148
+msgid "View Opportunities"
+msgstr ""
+
+#: views/audit-panel.php:25
+msgid "Instant Site Audit"
+msgstr ""
+
+#. translators: %d: number of posts scanned
+#: views/audit-panel.php:30
+#, php-format
+msgid "Scanned %d published posts — no Google connection needed. Fix the issues below, then connect Search Console to see which fixes Google will reward first."
+msgstr ""
+
+#. translators: %s: time ago
+#: views/audit-panel.php:39
+#, php-format
+msgid "Last run: %s ago"
+msgstr ""
+
+#. translators: %d: post cap
+#: views/audit-panel.php:45
+#, php-format
+msgid "Showing the %d most recently updated posts"
+msgstr ""
+
+#: views/audit-panel.php:50
+msgid "Re-run audit"
+msgstr ""
+
+#: views/audit-panel.php:57
+msgid "Urgent:"
+msgstr ""
+
+#: views/audit-panel.php:58
+msgid "Settings > Reading is set to discourage search engines from indexing this site. Google is being told to stay away."
+msgstr ""
+
+#: views/audit-panel.php:59
+msgid "Fix it now"
+msgstr ""
+
+#: views/audit-panel.php:64
+msgid "No published posts found yet. Publish your first post and re-run the audit."
+msgstr ""
+
+#. translators: %d: remaining count
+#: views/audit-panel.php:91
+#, php-format
+msgid "+ %d more"
+msgstr ""
+
+#: views/audit-panel.php:98
+msgid "All clear"
+msgstr ""
+
+#: views/audit-panel.php:107
+msgid "Next step:"
+msgstr ""
+
+#: views/audit-panel.php:108
+msgid "Connect Google Search Console above and Rankiva will rank these fixes by real Google impressions — so you fix the posts closest to page 1 first."
+msgstr ""
+
+#: views/connect-screen.php:25
+msgid "SEO Insights for"
 msgstr ""
 
 #: views/connect-screen.php:25
 msgid "Google Search Console"
 msgstr ""
 
-#: views/connect-screen.php:65
-msgid ""
-"Google Search Console is a trademark of Google LLC. This plugin is not "
-"affiliated with Google."
-msgstr ""
-
-#: views/opportunities-list.php:126
-msgid "High impressions, low CTR"
-msgstr ""
-
-#: views/stats-cards.php:10
-msgid "High Opportunity"
-msgstr ""
-
-#. Author URI of the plugin
-msgid "https://anwarhossain.dev/"
-msgstr ""
-
-#: views/opportunities-list.php:78
-msgid "Impressions"
-msgstr ""
-
-#: views/stats-cards.php:24
-msgid "Last Sync"
-msgstr ""
-
-#: views/sync-required-screen.php:28
-msgid "Let's make sure everything is up to date"
-msgstr ""
-
-#: views/connection-status.php:25
-msgid "Localhost detected."
-msgstr ""
-
-#: views/opportunities-list.php:132
-msgid "Mark Updated"
-msgstr ""
-
-#: views/opportunities-list.php:61
-msgid "Money Post"
-msgstr ""
-
-#: views/filters-form.php:31
-msgid ""
-"Money Posts are pages that already receive strong impressions and rank "
-"between positions 5–20 in Google. These posts usually deliver the fastest "
-"SEO wins."
-msgstr ""
-
-#: views/filters-form.php:31
-msgid "Money posts only"
-msgstr ""
-
-#: views/opportunities-list.php:22
-msgid ""
-"No opportunities found. Uncheck filters and click \"Apply Fillters\" button."
-msgstr ""
-
-#: views/stats-cards.php:17
-msgid ""
-"Number of published posts that received impressions from Google Search "
-"Console during the last sync period. Posts with zero impressions are "
-"excluded."
-msgstr ""
-
-#: views/pagination.php:128
-msgid "of"
-msgstr ""
-
-#: views/stats-cards.php:11
-msgid ""
-"Opportunity Score (0–100). Calculated from impressions, ranking position, "
-"and CTR gap. Higher score means faster SEO improvement potential."
-msgstr ""
-
-#: views/pagination.php:128
-msgid "Page "
-msgstr ""
-
-#: views/opportunities-list.php:70
-msgid "Position"
-msgstr ""
-
-#: views/header.php:17
-msgid "Posts Google already likes but are underperforming"
-msgstr ""
-
-#: views/pagination.php:132
-msgid "Posts per page:"
-msgstr ""
-
-#: views/stats-cards.php:16
-msgid "Posts with Traffic"
-msgstr ""
-
-#: search-console-seo-opportunities.php:134
-msgid "processed posts"
-msgstr ""
-
-#: views/sync-required-screen.php:34
-msgid "Property Not Found"
-msgstr ""
-
-#: views/connection-status.php:18
-msgid "Property:"
-msgstr ""
-
-#: views/connect-screen.php:59
-msgid "Read-only access. You can disconnect at any time."
-msgstr ""
-
-#: views/connect-screen.php:46
-msgid "Real-time Data Sync"
-msgstr ""
-
-#. Name of the plugin
-#: includes/class-admin-page.php:68 includes/class-admin-page.php:69
-#: views/connect-screen.php:21 views/sync-required-screen.php:23
-msgid "Rankiva – SEO Insights for Google Search Console"
-msgstr ""
-
-#: views/filters-form.php:25
-msgid "Search post title"
-msgstr ""
-
-#: includes/class-auth.php:101
-msgid "Security check failed. Please try connecting again."
-msgstr ""
-
-#: includes/class-auth.php:102
-msgid "Security Error"
-msgstr ""
-
 #: views/connect-screen.php:26
 msgid "See which posts Google already ranks but are not getting enough clicks."
 msgstr ""
 
-#: views/header.php:16
-msgid "SEO Opportunities"
+#: views/connect-screen.php:32
+msgid "Discover Hidden Opportunities"
 msgstr ""
 
-#: views/connect-screen.php:25
-msgid "SEO Opportunities from"
-msgstr ""
-
-#: views/filters-form.php:35
-msgid "Show snoozed only"
-msgstr ""
-
-#: views/connection-status.php:27
-msgid "Showing data from verified property:"
+#: views/connect-screen.php:33
+msgid "Find posts ranking well but underperforming"
 msgstr ""
 
 #: views/connect-screen.php:39
 msgid "Smart Recommendations"
 msgstr ""
 
-#: views/opportunities-list.php:145
-msgid "Snooze 30d"
+#: views/connect-screen.php:40
+msgid "Get actionable insights to improve CTR and rankings"
 msgstr ""
 
-#: views/opportunities-list.php:137
-msgid "Snoozed until "
+#: views/connect-screen.php:46
+msgid "Real-time Data Sync"
 msgstr ""
 
-#: search-console-seo-opportunities.php:131
-msgid "Starting sync…"
+#: views/connect-screen.php:47
+msgid "Always up-to-date with your latest search performance"
+msgstr ""
+
+#: views/connect-screen.php:54
+msgid "Connect Google Search Console"
+msgstr ""
+
+#: views/connect-screen.php:58
+msgid "Connecting uses our OAuth proxy (auth.theme-x.org): it receives your site URL and OAuth tokens to complete Google sign-in and token refresh. Your Search Console performance data goes directly from Google to your site. Prefer no proxy? Use your own Google OAuth credentials under Rankiva > OAuth Settings."
+msgstr ""
+
+#: views/connect-screen.php:63
+msgid "Read-only access. You can disconnect at any time."
+msgstr ""
+
+#: views/connect-screen.php:69
+msgid "Google Search Console is a trademark of Google LLC. This plugin is not affiliated with Google."
+msgstr ""
+
+#: views/connection-status.php:16
+msgid "Connected to Google Search Console"
+msgstr ""
+
+#: views/connection-status.php:18
+msgid "Property:"
+msgstr ""
+
+#: views/connection-status.php:20
+msgid "Data pending verification. Please run a sync."
+msgstr ""
+
+#: views/connection-status.php:25
+msgid "Localhost detected."
+msgstr ""
+
+#: views/connection-status.php:27
+msgid "Showing data from verified property:"
+msgstr ""
+
+#: views/filters-form.php:25
+msgid "Search post title"
+msgstr ""
+
+#: views/filters-form.php:31
+msgid "Money posts only"
+msgstr ""
+
+#: views/filters-form.php:31
+msgid "Money Posts are pages that already receive strong impressions and rank between positions 5–20 in Google. These posts usually deliver the fastest SEO wins."
+msgstr ""
+
+#: views/filters-form.php:35
+msgid "Show snoozed only"
+msgstr ""
+
+#: views/filters-form.php:39
+msgid "CTR gap only"
 msgstr ""
 
 #: views/filters-form.php:42
 msgid "Submit"
 msgstr ""
 
-#: search-console-seo-opportunities.php:133
-msgid "Sync completed!"
+#: views/header.php:20
+msgid "SEO Opportunities"
 msgstr ""
 
-#: search-console-seo-opportunities.php:135
-msgid "Sync failed"
+#: views/header.php:21
+msgid "Posts Google already likes but are underperforming"
 msgstr ""
 
-#: views/sync-required-screen.php:56
-msgid "Sync Now"
+#: views/header.php:26
+msgid "Re-Sync"
+msgstr ""
+
+#: views/header.php:29
+msgid "Available in "
+msgstr ""
+
+#: views/header.php:32
+#: views/sync-required-screen.php:60
+msgid "Disconnect"
+msgstr ""
+
+#: views/oauth-callback-proxy.php:20
+#: views/oauth-callback-proxy.php:55
+msgid "Connecting Google Search Console"
+msgstr ""
+
+#: views/oauth-callback-proxy.php:56
+msgid "Completing authentication. Please wait…"
+msgstr ""
+
+#: views/oauth-callback-proxy.php:69
+msgid "Connection failed."
+msgstr ""
+
+#: views/oauth-callback-proxy.php:113
+msgid "Failed to save OAuth tokens."
+msgstr ""
+
+#: views/oauth-settings.php:23
+msgid "Choose how to authenticate with Google Search Console:"
+msgstr ""
+
+#: views/oauth-settings.php:25
+msgid "Option 1 (Recommended):"
+msgstr ""
+
+#: views/oauth-settings.php:25
+msgid "Use our secure OAuth proxy - Easy setup, no configuration needed."
+msgstr ""
+
+#: views/oauth-settings.php:28
+msgid "Option 2 (Advanced):"
+msgstr ""
+
+#: views/oauth-settings.php:28
+msgid "Use your own Google OAuth app - More control, but requires Google Cloud setup."
+msgstr ""
+
+#: views/oauth-settings.php:34
+msgid "Authentication Method"
+msgstr ""
+
+#: views/oauth-settings.php:44
+msgid "Use OAuth Proxy (Recommended for most users)"
+msgstr ""
+
+#: views/oauth-settings.php:46
+msgid "Our secure proxy handles OAuth authentication. No setup required."
+msgstr ""
+
+#: views/oauth-settings.php:49
+msgid "Privacy:"
+msgstr ""
+
+#: views/oauth-settings.php:50
+msgid "Only OAuth tokens flow through our proxy. Your Search Console data stays between Google and your site."
+msgstr ""
+
+#: views/oauth-settings.php:64
+msgid "Use Custom OAuth Credentials (Advanced)"
+msgstr ""
+
+#: views/oauth-settings.php:66
+msgid "Use your own Google OAuth app for complete control."
+msgstr ""
+
+#: views/oauth-settings.php:74
+msgid "Custom OAuth Credentials"
+msgstr ""
+
+#. translators: %s: link to Google Cloud Console
+#: views/oauth-settings.php:79
+#, php-format
+msgid "To use your own OAuth app, %s and add these redirect URIs:"
+msgstr ""
+
+#: views/oauth-settings.php:80
+msgid "create a Google Cloud project"
+msgstr ""
+
+#: views/oauth-settings.php:90
+msgid "Client ID"
+msgstr ""
+
+#: views/oauth-settings.php:97
+msgid "Enter your Google OAuth Client ID"
+msgstr ""
+
+#: views/oauth-settings.php:102
+msgid "Client Secret"
+msgstr ""
+
+#: views/oauth-settings.php:108
+msgid "Saved — leave blank to keep"
+msgstr ""
+
+#: views/oauth-settings.php:108
+msgid "Enter your Google OAuth Client Secret"
+msgstr ""
+
+#: views/oauth-settings.php:112
+msgid "Secret is saved. Leave blank to keep current value."
+msgstr ""
+
+#: views/oauth-settings.php:120
+msgid "Save Settings"
+msgstr ""
+
+#. translators: %s: search query entered by user
+#: views/opportunities-list.php:43
+#, php-format
+msgid "No results found for \"%s\""
+msgstr ""
+
+#: views/opportunities-list.php:52
+msgid "No opportunities found. No posts from your site match the Google Search Console property, please check your google search console property first."
+msgstr ""
+
+#: views/opportunities-list.php:101
+msgid "Score"
+msgstr ""
+
+#: views/opportunities-list.php:108
+msgid "Money Post"
+msgstr ""
+
+#: views/opportunities-list.php:108
+msgid "This post already performs well in Google and is close to top rankings. Improving this page usually results in faster traffic and revenue growth."
+msgstr ""
+
+#: views/opportunities-list.php:117
+msgid "Position"
+msgstr ""
+
+#: views/opportunities-list.php:123
+msgid "Improved since last sync"
+msgstr ""
+
+#: views/opportunities-list.php:127
+msgid "Dropped since last sync"
+msgstr ""
+
+#: views/opportunities-list.php:136
+msgid "Impressions"
+msgstr ""
+
+#: views/opportunities-list.php:144
+msgid "Clicks"
+msgstr ""
+
+#: views/opportunities-list.php:152
+#: views/opportunities-list.php:310
+msgid "CTR"
+msgstr ""
+
+#. translators: 1: current position, 2: position change amount
+#: views/opportunities-list.php:171
+#, php-format
+msgid "Ranking #%1$s, improved +%2$s positions since last sync!"
+msgstr ""
+
+#. translators: 1: current position, 2: position change amount
+#: views/opportunities-list.php:185
+#, php-format
+msgid "Ranking #%1$s, dropped %2$s positions since last sync. Needs attention!"
+msgstr ""
+
+#: views/opportunities-list.php:204
+msgid "CTR gap:"
+msgstr ""
+
+#: views/opportunities-list.php:221
+msgid "High impressions, low CTR"
+msgstr ""
+
+#: views/opportunities-list.php:275
+msgid "Priority keyword:"
+msgstr ""
+
+#: views/opportunities-list.php:277
+msgid "Optimize this page for"
+msgstr ""
+
+#: views/opportunities-list.php:287
+msgid "clicks and"
+msgstr ""
+
+#: views/opportunities-list.php:297
+msgid "Top Keywords"
+msgstr ""
+
+#: views/opportunities-list.php:306
+msgid "KEYWORD"
+msgstr ""
+
+#: views/opportunities-list.php:307
+msgid "POS"
+msgstr ""
+
+#: views/opportunities-list.php:308
+msgid "IMPR"
+msgstr ""
+
+#: views/opportunities-list.php:309
+msgid "CLICKS"
+msgstr ""
+
+#: views/opportunities-list.php:362
+msgid "Top 3 - Excellent!"
+msgstr ""
+
+#: views/opportunities-list.php:364
+msgid "Almost top 3"
+msgstr ""
+
+#: views/opportunities-list.php:366
+msgid "Page 1 potential"
+msgstr ""
+
+#: views/opportunities-list.php:368
+msgid "Needs work"
+msgstr ""
+
+#: views/opportunities-list.php:376
+#: views/stats-cards.php:34
+msgid "Improved"
+msgstr ""
+
+#: views/opportunities-list.php:378
+#: views/stats-cards.php:43
+msgid "Dropped"
+msgstr ""
+
+#: views/opportunities-list.php:383
+msgid "Number of times this keyword appeared in search results"
+msgstr ""
+
+#: views/opportunities-list.php:387
+msgid "Number of clicks this keyword generated"
+msgstr ""
+
+#: views/opportunities-list.php:393
+msgid "Click-through rate for this keyword"
+msgstr ""
+
+#: views/opportunities-list.php:399
+msgid "Good CTR"
+msgstr ""
+
+#: views/opportunities-list.php:401
+msgid "Low CTR - needs improvement"
+msgstr ""
+
+#: views/opportunities-list.php:415
+msgid "Edit"
+msgstr ""
+
+#: views/opportunities-list.php:416
+msgid "Mark Updated"
+msgstr ""
+
+#: views/opportunities-list.php:421
+msgid "Snoozed until "
+msgstr ""
+
+#: views/opportunities-list.php:427
+msgid "Unsnooze"
+msgstr ""
+
+#: views/opportunities-list.php:429
+msgid "Snooze 30d"
+msgstr ""
+
+#: views/pagination.php:128
+msgid "Page "
+msgstr ""
+
+#: views/pagination.php:128
+msgid "of"
+msgstr ""
+
+#: views/pagination.php:132
+msgid "Posts per page:"
+msgstr ""
+
+#: views/stats-cards.php:26
+msgid "High Opportunity"
+msgstr ""
+
+#: views/stats-cards.php:27
+msgid "Opportunity Score (0–100). Calculated from impressions, ranking position, and CTR gap. Higher score means faster SEO improvement potential."
+msgstr ""
+
+#: views/stats-cards.php:35
+msgid "Posts that moved up in Google rankings since the last sync. These are your SEO wins!"
+msgstr ""
+
+#: views/stats-cards.php:44
+msgid "Posts that moved down in Google rankings since the last sync. These may need attention."
+msgstr ""
+
+#: views/stats-cards.php:51
+msgid "Posts with Traffic"
+msgstr ""
+
+#: views/stats-cards.php:52
+msgid "Number of published posts that received impressions from Google Search Console during the last sync period. Posts with zero impressions are excluded."
+msgstr ""
+
+#: views/stats-cards.php:59
+msgid "Keywords Tracked"
+msgstr ""
+
+#: views/stats-cards.php:60
+msgid "Total unique keywords from Google Search Console that are driving traffic to your posts. See top keywords for each post in the cards below."
+msgstr ""
+
+#: views/stats-cards.php:69
+msgid "Last Sync"
 msgstr ""
 
 #: views/sync-required-screen.php:27
 msgid "Sync Required"
 msgstr ""
 
-#: search-console-seo-opportunities.php:132
-msgid "Syncing…"
+#: views/sync-required-screen.php:28
+msgid "Let's make sure everything is up to date"
 msgstr ""
 
-#: views/opportunities-list.php:61
-msgid ""
-"This post already performs well in Google and is close to top rankings. "
-"Improving this page usually results in faster traffic and revenue growth."
-msgstr ""
-
-#: views/opportunities-list.php:143
-msgid "Unsnooze"
-msgstr ""
-
-#: views/sync-required-screen.php:48
-msgid ""
-"We found existing Google Search Console data on this site, but it hasn't "
-"been confirmed for the currently connected Google account yet.\n"
-"                    To make sure we load the correct property and show "
-"accurate SEO opportunities, please run a one-time sync."
+#: views/sync-required-screen.php:34
+msgid "Property Not Found"
 msgstr ""
 
 #: views/sync-required-screen.php:45
 msgid "What's happening?"
+msgstr ""
+
+#: views/sync-required-screen.php:48
+msgid ""
+"We found existing Google Search Console data on this site, but it hasn't been confirmed for the currently connected Google account yet.\n"
+"                    To make sure we load the correct property and show accurate SEO opportunities, please run a one-time sync."
+msgstr ""
+
+#: views/sync-required-screen.php:56
+msgid "Sync Now"
 msgstr ""
 
 #: views/sync-required-screen.php:67

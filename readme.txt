@@ -1,15 +1,15 @@
 === Rankiva – SEO & Keyword Insights for Google Search Console ===
 Contributors: xy440
 Tags: seo, google search console, rank tracker, ctr optimization, keyword tracking
-Requires at least: 6.1
-Tested up to: 7.0
-Stable tag: 1.2.1
+Requires at least: 6.0
+Tested up to: 7.2
+Stable tag: 1.3.0
 Requires PHP: 7.4
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
 
-Discover SEO opportunities from Google Search Console. Find keywords, track rankings, and boost CTR for posts Google already ranks.
+Free SEO audit + Google Search Console rank tracker: instant site audit with no setup, keyword tracking, CTR optimization and posts closest to page 1.
 
 == Description ==
 
@@ -20,6 +20,12 @@ Rankiva also works as an SEO opportunity finder, helping you identify pages and 
 Turn Google Search Console data into a clear SEO dashboard inside WordPress. Find posts close to page 1, improve CTR, and grow traffic faster.
 
 Instead of guessing what to optimize, the plugin highlights pages that Google already ranks but are underperforming. These are posts with strong impressions, average positions on page 2 or low click-through rates. Small improvements to titles, content, or internal links can push them to page 1 and unlock fast traffic gains.
+
+### NEW: Instant Site Audit — no connection needed
+Install and immediately see your site health score (0–100) with the exact posts to fix: orphan posts with no internal links, thin content, stale posts not updated in a year, missing meta descriptions, title length problems, noindex flags and more. Then connect Search Console and Rankiva ranks those fixes by real Google impressions.
+
+### Automatic sync + weekly digest
+Connected sites now sync Search Console data automatically every day — no more remembering to click Sync. Every site gets a weekly email digest with its top SEO fixes (turn it off any time on the Rankiva page).
 
 ### Connect your Google Search Console account and instantly see:
 * Pages ranking in positions 5–20 with high impressions
@@ -45,7 +51,7 @@ Rankiva uses real Google Search Console performance data to uncover SEO opportun
 * **Smart SEO Opportunity Detection** - Automatically identifies posts with SERP improvement potential.
 * **Money Posts Filter** - Find high-value pages ranking in positions 5-20 with strong impressions.
 * **CTR Gap Analysis** - Discover posts with impressions but below-expected organic click rates.
-* **Keyword Rank Tracker** - See exact Google rankings and position changes for all your posts.
+* **Keyword Rank Tracker** - See average Google positions and position changes for all your posts.
 * **90-Day Performance Data** - Track impressions, clicks, CTR, and average position over time.
 * **Keyword-Level Insights (NEW)** - See the top 5 keywords for each post with position and CTR data.
 * **Priority Keyword Detection (NEW)** - Smart algorithm identifies the best LSI or primary keyword to target.
@@ -81,7 +87,7 @@ For each post, the plugin shows:
 ### 🔐 Privacy & Security
 
 * **Read-only access** - The plugin can only read data, never modify your GSC account
-* **No data storage on external servers** - All data stays in your WordPress database
+* **Your Search Console data stays in your WordPress database** - performance data is never sent to our servers (see External Services for exactly what the optional OAuth proxy receives)
 * **OAuth 2.0** - Industry-standard secure authentication
 * **Disconnect anytime** - Full control over your connection
 
@@ -168,12 +174,7 @@ The plugin automatically detects which property matches your WordPress site URL.
 
 = How often should I sync data? =
 
-We recommend syncing:
-- **Weekly** - For active content sites
-- **Monthly** - For smaller or less active sites
-- **After major updates** - When you've optimized several posts
-
-Data is from the last 90 days, so weekly syncs give you the most current insights.
+You don't need to. Connected sites sync automatically once a day. You can also click "Re-Sync" manually (limited to once per 20 hours).
 
 = What's a good opportunity score? =
 
@@ -271,7 +272,7 @@ This plugin retrieves search performance data from the Google Search Console API
 
 **When:**
 - During the initial connection setup
-- When syncing data (manually triggered by clicking "Sync Now" or "Re-Sync")
+- When syncing data (automatically once a day for connected sites, or manually via "Sync Now" / "Re-Sync")
 
 **What data is received:**
 - Search impressions, clicks, click-through rates, and average positions for your published posts
@@ -289,17 +290,19 @@ By default, this plugin uses an OAuth proxy service to simplify the Google authe
 The OAuth proxy (https://auth.theme-x.org/oauth/) facilitates the Google OAuth authentication flow, allowing users to connect their Google Search Console account without creating their own Google Cloud project.
 
 **What data is sent:**
+- Your site URL and WordPress admin URL (used as the redirect callback), and the plugin version
 - OAuth authorization codes generated by Google during the login process
-- Your WordPress admin URL (used as a redirect callback)
+- Your OAuth refresh token, each time the access token needs refreshing (this is how the proxy obtains a fresh access token for the daily sync)
 
 **When:**
-- Only during the initial connection to Google Search Console
+- During the initial connection to Google Search Console
+- When your access token expires and is refreshed (typically before a sync)
 - Only when using the default OAuth proxy method
 
 **How data is handled:**
-- The proxy processes the OAuth authorization token only to complete the authentication handshake
-- Tokens are not stored, logged, or retained after authentication
+- The proxy processes authorization codes and refresh tokens only to complete Google OAuth requests
 - No Google Search Console performance data (impressions, clicks, rankings) passes through the proxy
+- No admin email, site name, or version fingerprint is sent
 
 **Service provider:** Developed and maintained by the plugin author
 
@@ -310,6 +313,14 @@ The OAuth proxy (https://auth.theme-x.org/oauth/) facilitates the Google OAuth a
 You can bypass the proxy entirely by configuring your own Google OAuth credentials in Settings → OAuth Settings. When using custom credentials, no data is sent to the proxy server.
 
 == Changelog ==
+
+= 1.3.0 =
+* New: Instant Site Audit — site health score and fix list (orphan, thin, stale, missing meta, title length, noindex, internal links) with NO Google connection required
+* New: Daily automatic Search Console sync for connected sites
+* New: Weekly email digest with your top SEO fixes (can be turned off)
+* New: Instant Site Audit on the Rankiva page
+* Improved: Tested up to WordPress 7.2
+* Fixed: Snoozed/updated marks survive syncs; OAuth callback hardening; custom OAuth credentials flow; privacy disclosure corrected
 
 = 1.2.1 =
 * Fixed: Google Search Console connection failing when using the default OAuth proxy
@@ -346,6 +357,9 @@ You can bypass the proxy entirely by configuring your own Google OAuth credentia
 
 == Upgrade Notice ==
 
+= 1.3.0 =
+Instant Site Audit with no Google connection needed, daily automatic sync, and a weekly SEO digest email.
+
 = 1.2.1 =
 Fixes Google account connection issues for users who could not connect via the default OAuth proxy. Update recommended if you experienced connection errors.
 
@@ -355,7 +369,7 @@ Position change tracking! See which posts improved or dropped in Google rankings
 == Privacy Policy ==
 
 This plugin connects to Google Search Console API to retrieve search performance data for your website.
-If you use the default OAuth proxy, authentication requests temporarily pass through our proxy server only to complete Google OAuth. No Search Console data is stored or logged on the proxy.
+If you use the default OAuth proxy, OAuth requests (authorization code at connect time, refresh token at token-refresh time, your site URL and admin callback URL) pass through our proxy server to complete Google OAuth. No Search Console performance data passes through the proxy. You can bypass the proxy entirely with your own Google OAuth credentials.
 
 **Data Collected:**
 - Search impressions, clicks, CTR, and average position
@@ -364,8 +378,8 @@ If you use the default OAuth proxy, authentication requests temporarily pass thr
 
 **Data Storage:**
 - All data is stored locally in your WordPress database
-- No data is sent to external servers (except during OAuth authentication)
-- OAuth tokens are stored securely in WordPress options
+- Search performance data is not sent to external servers; only OAuth requests go to Google (and, if you use it, the optional proxy described above)
+- OAuth tokens are stored in WordPress options (not autoloaded) and revoked at Google when you disconnect
 
 **Third-Party Services:**
 - Google Search Console API (for retrieving search data)
@@ -373,7 +387,7 @@ If you use the default OAuth proxy, authentication requests temporarily pass thr
 
 **User Control:**
 - You can disconnect at any time
-- You can delete all data by deactivating the plugin
+- Deleting the plugin removes all its data, tables, and scheduled tasks
 - Read-only access only (cannot modify Google account data)
 
 For more information, see [Google's Privacy Policy](https://policies.google.com/privacy).

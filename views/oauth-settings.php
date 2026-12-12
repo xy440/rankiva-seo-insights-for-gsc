@@ -104,9 +104,8 @@ if (!defined('ABSPATH')) exit;
                            class="scso-input"
                            id="scso_oauth_client_secret" 
                            name="scso_oauth_client_secret" 
-                           value="<?php echo esc_attr($client_secret); ?>" 
-                           placeholder="<?php esc_attr_e('Enter your Google OAuth Client Secret', 'rankiva-seo-insights-for-gsc');?>"
-                           required
+                           value="" 
+                           placeholder="<?php echo !empty($client_secret) ? esc_attr__('Saved — leave blank to keep', 'rankiva-seo-insights-for-gsc') : esc_attr__('Enter your Google OAuth Client Secret', 'rankiva-seo-insights-for-gsc'); ?>" 
                            autocomplete="off">
                     <?php if (!empty($client_secret)): ?>
                     <small style="color: rgba(255, 255, 255, 0.5); font-size: 12px; margin-top: 8px; display: block;">

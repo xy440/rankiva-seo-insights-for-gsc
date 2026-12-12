@@ -3,24 +3,22 @@
  * Plugin Name: Rankiva – SEO & Keyword Insights for Google Search Console
  * Plugin URI: https://wordpress.org/plugins/rankiva-seo-insights-for-gsc/
  * Description: Get actionable SEO insights from Google Search Console to identify underperforming content with keyword-level insights!
- * Version: 1.2.1
+ * Version: 1.3.0
  * Author: theme-x
  * Author URI: https://theme-x.org/
- * License: GPL3
+ * License: GPLv3
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
  * Text Domain: rankiva-seo-insights-for-gsc
  * Domain Path: /languages
  * Requires at least: 6.0
  * Requires PHP: 7.4
- * Tested up to: 7.0
  */
 
 if (!defined('ABSPATH')) exit;
 
 // Plugin constants
-define('SCSO_VERSION', '1.2.1');
+define('SCSO_VERSION', '1.3.0');
 define('SCSO_DB_VERSION', '1.2.0');
-define('SCSO_FILE', __FILE__);
 define('SCSO_DIR', plugin_dir_path(__FILE__));
 define('SCSO_URL', plugin_dir_url(__FILE__));
 
@@ -31,6 +29,8 @@ require_once SCSO_DIR . 'includes/class-auth.php';
 require_once SCSO_DIR . 'includes/class-sync.php';
 require_once SCSO_DIR . 'includes/class-admin-page.php';
 require_once SCSO_DIR . 'includes/class-assets.php';
+require_once SCSO_DIR . 'includes/class-audit.php';
+require_once SCSO_DIR . 'includes/class-scheduler.php';
 
 /**
  * Plugin activation hook.
@@ -49,8 +49,7 @@ register_activation_hook(__FILE__, function () {
  * Clears scheduled cron jobs but keeps synced data.
  */
 register_deactivation_hook(__FILE__, function () {
-    wp_clear_scheduled_hook('scso_auto_sync');
-    wp_clear_scheduled_hook('scso_run_sync_batch');
+    SCSO_Scheduler::clear_all();
 });
 
 /**
@@ -87,6 +86,10 @@ add_action('admin_init', function () {
     if (!is_admin() || !current_user_can('manage_options')) {
         return;
     }
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Bulk activation check.
+    if (isset($_GET['activate-multi'])) {
+        return;
+    }
 
     wp_safe_redirect(admin_url('admin.php?page=scso-opportunities'));
     exit;
@@ -114,6 +117,12 @@ add_action('plugins_loaded', function () {
             $GLOBALS['scso_db']
         );
     }
+
+    // Daily auto-sync (connected sites) + weekly email digest (all sites)
+    $GLOBALS['scso_scheduler'] = new SCSO_Scheduler(
+        $GLOBALS['scso_auth'],
+        $GLOBALS['scso_db']
+    );
 
     // Initialize admin UI
     if (is_admin()) {

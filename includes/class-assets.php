@@ -54,7 +54,7 @@ class SCSO_Assets {
             'scso-admin',
             SCSO_URL . 'assets/admin.min.css',
             [],
-            SCSO_VERSION
+            SCSO_VERSION . '.' . (file_exists(SCSO_DIR . 'assets/admin.min.css') ? filemtime(SCSO_DIR . 'assets/admin.min.css') : '0')
         );
     }
 
@@ -68,7 +68,7 @@ class SCSO_Assets {
             'scso-admin',
             SCSO_URL . 'assets/admin.min.js',
             ['jquery'],
-            SCSO_VERSION,
+            SCSO_VERSION . '.' . (file_exists(SCSO_DIR . 'assets/admin.min.js') ? filemtime(SCSO_DIR . 'assets/admin.min.js') : '0'),
             true
         );
 

@@ -10,31 +10,6 @@ function scso_expected_ctr($position) {
     return 1;
 }
 
-/**
- * Determine if a row is a "Money Post"
- */
-function scso_is_money_post($row) {
-    if (empty($row)) {
-        return false;
-    }
-
-    $impressions = (int) ($row->impressions ?? 0);
-    $position    = (float) ($row->avg_position ?? 0);
-    $score       = (int) ($row->opportunity_score ?? 0);
-    $updated     = isset($row->marked_updated) ? (int) $row->marked_updated : 0;
-
-    if ($updated === 1) {
-        return false;
-    }
-
-    return (
-        $impressions >= 100 &&
-        $position >= 5 &&
-        $position <= 15 &&
-        $score >= 60
-    );
-}
-
 function scso_ranking_reason(float $position): string {
 
     if ($position <= 3) {

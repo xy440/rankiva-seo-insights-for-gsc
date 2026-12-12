@@ -21,6 +21,7 @@ class SCSO_GSC_Sync {
     private $auth;
     private $db;
     private $table;
+    private $last_property_error = '';
 
     public function __construct(SCSO_GSC_Auth $auth, SCSO_DB $db) {
         global $wpdb;
@@ -48,7 +49,7 @@ class SCSO_GSC_Sync {
     public function ajax_start_sync() {
         check_ajax_referer('scso_sync_nonce', 'nonce');
 
-        if (!current_user_can('edit_posts')) {
+        if (!current_user_can('manage_options')) {
             wp_send_json_error('Unauthorized');
         }
 
@@ -56,8 +57,6 @@ class SCSO_GSC_Sync {
             wp_send_json_success(['running' => true]);
             return;
         }
-
-        set_transient(self::LOCK_KEY, 1, 10 * MINUTE_IN_SECONDS);
 
         update_option(self::STATE_KEY, [
             'started_at' => time(),
@@ -67,13 +66,7 @@ class SCSO_GSC_Sync {
             'error'      => null,
         ], false);
 
-        // Schedule cron as backup
-        wp_schedule_single_event(time(), 'scso_run_sync_batch');
-        spawn_cron();
-
-        // ALSO run sync directly to bypass unreliable WP Cron
-        // This ensures sync actually happens
-        $this->run_sync();
+        $this->run_sync(true);
 
         wp_send_json_success(['started' => true]);
     }
@@ -81,7 +74,7 @@ class SCSO_GSC_Sync {
     public function ajax_sync_status() {
         check_ajax_referer('scso_sync_nonce', 'nonce');
 
-        if (!current_user_can('edit_posts')) {
+        if (!current_user_can('manage_options')) {
             wp_send_json_error('Unauthorized');
         }
 
@@ -95,12 +88,17 @@ class SCSO_GSC_Sync {
         ]);
     }
 
-    public function run_sync() {
-        // Prevent double execution
+    public function run_sync($force_sync = false) {
+        // Prevent double execution within this process.
         static $already_running = false;
         if ($already_running) {
             return;
         }
+        // Cross-process lock: cron and AJAX must never sync at once.
+        if (get_transient(self::LOCK_KEY)) {
+            return;
+        }
+        set_transient(self::LOCK_KEY, 1, 15 * MINUTE_IN_SECONDS);
         $already_running = true;
 
         // STEP 1: Get access token
@@ -113,12 +111,20 @@ class SCSO_GSC_Sync {
             return;
         }
 
+        if (!$this->auth->has_gsc_scope()) {
+            $error_msg = __('Search Console access was not granted. On the Google consent screen, tick the checkbox "View Search Console data for your verified sites", then Continue. Please disconnect and connect again.', 'rankiva-seo-insights-for-gsc');
+            set_transient('scso_sync_error', $error_msg, HOUR_IN_SECONDS);
+            $this->finish($error_msg);
+            return;
+        }
+
         // STEP 2: Detect property
         $property = $this->detect_property($token);
         if (!$property) {
             $site_url = home_url();
-            $error_msg = sprintf(
-                'No verified property found for %s in your Google Search Console account. Please verify this domain in GSC first.',
+            $error_msg = $this->last_property_error ?: sprintf(
+                /* translators: %s: site URL */
+                __('No verified property found for %s in your Google Search Console account. Please verify this domain in GSC first.', 'rankiva-seo-insights-for-gsc'),
                 $site_url
             );
 
@@ -145,16 +151,12 @@ class SCSO_GSC_Sync {
         }
 
         // STEP 4: Check if we can skip sync (rate limit)
-        // Skip this check if user explicitly requested Re-Sync
-        // Nonce is verified in ajax_start_sync() which calls this method
-        // phpcs:ignore WordPress.Security.NonceVerification.Missing
-        $force_sync = isset( $_POST['action'] ) && 'scso_sync_start' === $_POST['action'];
-        
+
         if (!$force_sync) {
             $has_previous_error = get_transient('scso_sync_error');
             $last_sync_time = get_option('scso_last_sync_time');
             $hours_since_sync = $last_sync_time ? (time() - strtotime($last_sync_time)) / 3600 : 999;
-            $min_hours_between_syncs = 24;
+            $min_hours_between_syncs = 20;
 
             if (!$has_previous_error && $stored_binding && hash_equals($stored_binding, $new_binding) && $this->db->has_data() && $hours_since_sync < $min_hours_between_syncs) {
                 $this->log('Skipping sync - too recent (' . round($hours_since_sync, 1) . ' hours ago)');
@@ -165,18 +167,23 @@ class SCSO_GSC_Sync {
 
         // STEP 5: Perform actual sync (pages + keywords)
         $result = $this->sync_data($token, $property);
+        if (is_wp_error($result)) {
+            $error_msg = __('Google Search Console sync failed. Please try again later.', 'rankiva-seo-insights-for-gsc');
+            set_transient('scso_sync_error', $error_msg, HOUR_IN_SECONDS);
+            $this->finish($error_msg);
+            return;
+        }
 
         // STEP 6: Update options - ALWAYS update last_sync_time after successful sync
         update_option('scso_gsc_property', $property);
         update_option('scso_gsc_binding', $new_binding);
-        update_option('scso_last_sync_time', current_time('mysql'));
+        if ($result['pages'] > 0) {
+            update_option('scso_last_sync_time', current_time('mysql'));
+            if (!get_option('scso_first_sync_time')) {
+                update_option('scso_first_sync_time', time(), false);
+            }
+        }
         
-        // Clear all caches aggressively
-        wp_cache_delete('alloptions', 'options');
-        wp_cache_flush();
-        
-        // Also delete the option from object cache directly
-        wp_cache_delete('scso_last_sync_time', 'options');
 
         $state = get_option(self::STATE_KEY, []);
         $state['processed'] = $result['pages'];
@@ -198,7 +205,7 @@ class SCSO_GSC_Sync {
 
     private function clear_all_data() {
         global $wpdb;
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
         $wpdb->query( "TRUNCATE TABLE `{$this->table}`" );
         
         // Also clear keywords table
@@ -219,32 +226,44 @@ class SCSO_GSC_Sync {
         // Allow filtering of post types to sync
         $post_types = apply_filters('scso_sync_post_types', ['post', 'page']);
         
-        $posts = get_posts([
-            'post_type'      => $post_types,
-            'post_status'    => 'publish',
-            'posts_per_page' => -1,
-            'fields'         => 'ids',
-            'no_found_rows'  => true,
-        ]);
+        // Build URL map in chunks so large sites don't load every post at once.
+        $url_map = [];
+        $offset  = 0;
+        do {
+            $posts = get_posts([
+                'post_type'      => $post_types,
+                'post_status'    => 'publish',
+                'posts_per_page' => 500,
+                'offset'         => $offset,
+                'fields'         => 'ids',
+                'no_found_rows'  => true,
+                'orderby'        => 'ID',
+                'order'          => 'ASC',
+            ]);
+            foreach ($posts as $post_id) {
+                $url_map[$this->normalize_url(get_permalink($post_id))] = $post_id;
+            }
+            $offset += 500;
+        } while (count($posts) === 500);
 
-        if (empty($posts)) {
+        if (empty($url_map)) {
             $this->log('No published content found for post types: ' . implode(', ', (array)$post_types));
             return ['pages' => 0, 'keywords' => 0];
         }
 
-        // Build flexible URL map
-        $url_map = [];
-        foreach ($posts as $post_id) {
-            $permalink = get_permalink($post_id);
-            $normalized = $this->normalize_url($permalink);
-            $url_map[$normalized] = $post_id;
-        }
-
         // STEP 1: Fetch page-level data from GSC
         $rows = $this->fetch_gsc_data($token, $property);
-
+        if (is_wp_error($rows)) {
+            return $rows;
+        }
         if (empty($rows)) {
             return ['pages' => 0, 'keywords' => 0];
+        }
+
+        // One query for all previous positions instead of one per row.
+        $prev_map = [];
+        foreach ($wpdb->get_results("SELECT post_id, avg_position FROM {$this->table}") as $prev_row) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name from $wpdb->prefix.
+            $prev_map[(int) $prev_row->post_id] = (float) $prev_row->avg_position;
         }
 
         $synced_pages = 0;
@@ -269,7 +288,7 @@ class SCSO_GSC_Sync {
                 'position'    => round($row['position'], 2),
             ];
 
-            $this->store_metrics($post_id, $gsc_url, $data);
+            $this->store_metrics($post_id, $gsc_url, $data, $prev_map[$post_id] ?? false);
             $synced_urls[$gsc_url] = $post_id;
             $synced_pages++;
         }
@@ -299,7 +318,9 @@ class SCSO_GSC_Sync {
     private function sync_keywords($token, $property, $synced_urls) {
         // Fetch query-level data (page + query dimensions)
         $keyword_rows = $this->fetch_gsc_keywords($token, $property);
-
+        if (is_wp_error($keyword_rows)) {
+            return 0; // Page metrics already synced; keywords retry next sync.
+        }
         if (empty($keyword_rows)) {
             $this->log('No keyword data returned from GSC');
             return 0;
@@ -331,6 +352,11 @@ class SCSO_GSC_Sync {
             ];
         }
 
+        $keywords_by_normalized = [];
+        foreach ($keywords_by_url as $kw_url => $kw_data) {
+            $keywords_by_normalized[$this->normalize_url($kw_url)] = $kw_data;
+        }
+
         // Store keywords for each synced URL
         $total_keywords = 0;
 
@@ -338,15 +364,8 @@ class SCSO_GSC_Sync {
             // Try exact match first
             $url_keywords = $keywords_by_url[$url] ?? [];
 
-            // If no exact match, try normalized matching
             if (empty($url_keywords)) {
-                $normalized = $this->normalize_url($url);
-                foreach ($keywords_by_url as $kw_url => $kw_data) {
-                    if ($this->normalize_url($kw_url) === $normalized) {
-                        $url_keywords = $kw_data;
-                        break;
-                    }
-                }
+                $url_keywords = $keywords_by_normalized[$this->normalize_url($url)] ?? [];
             }
 
             if (!empty($url_keywords)) {
@@ -375,85 +394,74 @@ class SCSO_GSC_Sync {
      * @return array
      */
     private function fetch_gsc_keywords($token, $property) {
-        $body = [
-            'startDate'  => gmdate('Y-m-d', strtotime('-90 days')),
-            'endDate'    => gmdate('Y-m-d', strtotime('-3 days')),
-            'dimensions' => ['page', 'query'], // Page + Query for keyword-level data
-            'rowLimit'   => 25000,
-        ];
+        return $this->fetch_search_analytics($token, $property, ['page', 'query'], 120);
+    }
 
-        $response = wp_remote_post(
-            'https://www.googleapis.com/webmasters/v3/sites/' . rawurlencode($property) . '/searchAnalytics/query',
-            [
-                'headers' => [
-                    'Authorization' => 'Bearer ' . $token,
-                    'Content-Type'  => 'application/json',
-                ],
-                'body'    => wp_json_encode($body),
-                'timeout' => 120, // Longer timeout for keyword data
-            ]
-        );
+    /**
+     * Paginated Search Analytics fetch. Returns rows array or WP_Error
+     * so callers can tell "API failed" apart from "no data".
+     */
+    private function fetch_search_analytics($token, $property, $dimensions, $timeout) {
+        $rows      = [];
+        $start_row = 0;
+        $max_pages = 4; // 4 x 25,000 rows is far beyond a typical site.
 
-        if (is_wp_error($response)) {
-            $this->log('GSC Keywords API request failed: ' . $response->get_error_message(), true);
-            return [];
+        for ($page = 0; $page < $max_pages; $page++) {
+            $body = [
+                'startDate'  => gmdate('Y-m-d', strtotime('-90 days')),
+                'endDate'    => gmdate('Y-m-d', strtotime('-3 days')),
+                'dimensions' => $dimensions,
+                'rowLimit'   => 25000,
+                'startRow'   => $start_row,
+            ];
+            $response = wp_remote_post(
+                'https://www.googleapis.com/webmasters/v3/sites/' . rawurlencode($property) . '/searchAnalytics/query',
+                [
+                    'headers' => [
+                        'Authorization' => 'Bearer ' . $token,
+                        'Content-Type'  => 'application/json',
+                    ],
+                    'body'    => wp_json_encode($body),
+                    'timeout' => $timeout,
+                ]
+            );
+            if (is_wp_error($response)) {
+                $this->log('GSC API request failed: ' . $response->get_error_message(), true);
+                return new WP_Error('scso_gsc_api', $response->get_error_message());
+            }
+            $http_code = wp_remote_retrieve_response_code($response);
+            if ($http_code !== 200) {
+                $this->log('GSC API returned HTTP ' . $http_code, true);
+                return new WP_Error('scso_gsc_api', 'HTTP ' . $http_code);
+            }
+            $data  = json_decode(wp_remote_retrieve_body($response), true);
+            $batch = $data['rows'] ?? [];
+            $rows  = array_merge($rows, $batch);
+            if (count($batch) < 25000) {
+                break;
+            }
+            $start_row += 25000;
         }
-
-        $http_code = wp_remote_retrieve_response_code($response);
-        $response_body = wp_remote_retrieve_body($response);
-        
-        if ($http_code !== 200) {
-            $this->log('GSC Keywords API returned HTTP ' . $http_code . ': ' . $response_body, true);
-            return [];
-        }
-
-        $data = json_decode($response_body, true);
-        return $data['rows'] ?? [];
+        return $rows;
     }
 
     private function normalize_url($url) {
-        $url = strtolower($url);
-        $url = preg_replace('#^https?://#', '', $url);
-        $url = preg_replace('#^www\.#', '', $url);
-        $url = rtrim($url, '/');
-        return $url;
+        $url  = preg_replace('#^sc-domain:#', '', $url);
+        $host = wp_parse_url($url, PHP_URL_HOST);
+        if (!$host) {
+            // Domain property like "example.com" has no scheme/host parse.
+            $host = preg_replace('#^https?://#', '', $url);
+            $host = explode('/', $host)[0];
+            $path = '';
+        } else {
+            $path = wp_parse_url($url, PHP_URL_PATH) ?: '';
+        }
+        $host = strtolower(preg_replace('#^www\.#i', '', $host));
+        return $host . rtrim($path, '/');
     }
 
     private function fetch_gsc_data($token, $property) {
-        $body = [
-            'startDate'  => gmdate('Y-m-d', strtotime('-90 days')),
-            'endDate'    => gmdate('Y-m-d', strtotime('-3 days')),
-            'dimensions' => ['page'],
-            'rowLimit'   => 25000,
-        ];
-
-        $response = wp_remote_post(
-            'https://www.googleapis.com/webmasters/v3/sites/' . rawurlencode($property) . '/searchAnalytics/query',
-            [
-                'headers' => [
-                    'Authorization' => 'Bearer ' . $token,
-                    'Content-Type'  => 'application/json',
-                ],
-                'body'    => wp_json_encode($body),
-                'timeout' => 60,
-            ]
-        );
-
-        if (is_wp_error($response)) {
-            $this->log('GSC API request failed: ' . $response->get_error_message(), true);
-            return [];
-        }
-
-        $http_code = wp_remote_retrieve_response_code($response);
-        $response_body = wp_remote_retrieve_body($response);
-        
-        if ($http_code !== 200) {
-            $this->log('GSC API returned HTTP ' . $http_code . ': ' . $response_body, true);
-            return [];
-        }
-
-        $data = json_decode($response_body, true);
-        return $data['rows'] ?? [];
+        return $this->fetch_search_analytics($token, $property, ['page'], 60);
     }
 
     /**
@@ -462,38 +470,47 @@ class SCSO_GSC_Sync {
      * @since 1.0.0
      * @since 1.2.0 Added position change tracking
      */
-    private function store_metrics($post_id, $url, $data) {
+    private function store_metrics($post_id, $url, $data, $prev_position = null) {
         global $wpdb;
 
-        $score = $this->calculate_score($data);
+        $score        = $this->calculate_score($data);
         $new_position = (float) $data['position'];
-
-        // Get previous position before updating (NEW in v1.2)
-        $prev_position = $this->db->get_previous_position($post_id);
-        
-        // Calculate position change (positive = improved, negative = dropped)
+        if ($prev_position === null) {
+            $prev_position = $this->db->get_previous_position($post_id);
+        } elseif ($prev_position === false) {
+            $prev_position = null; // Caller already checked: no previous row.
+        }
         $position_change = null;
         if ($prev_position !== null) {
             $position_change = round($prev_position - $new_position, 2);
         }
 
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        $wpdb->replace(
-            $this->table,
-            [
-                'post_id'            => $post_id,
-                'url'                => $url,
-                'impressions'        => $data['impressions'],
-                'clicks'             => $data['clicks'],
-                'avg_position'       => $new_position,
-                'prev_position'      => $prev_position,
-                'position_change'    => $position_change,
-                'ctr'                => $data['ctr'],
-                'opportunity_score'  => $score['score'],
-                'opportunity_reason' => $score['reason'],
-                'last_synced'        => current_time('mysql'),
-            ]
-        );
+        // INSERT ... ON DUPLICATE KEY UPDATE touches metric columns only,
+        // so marked_updated / snoozed_until survive every sync.
+        $prev_sql   = $prev_position === null ? 'NULL' : '%f';
+        $change_sql = $position_change === null ? 'NULL' : '%f';
+        $args       = [$post_id, $url, $data['impressions'], $data['clicks'], $new_position];
+        if ($prev_position !== null) {
+            $args[] = $prev_position;
+        }
+        if ($position_change !== null) {
+            $args[] = $position_change;
+        }
+        $args = array_merge($args, [$data['ctr'], $score['score'], $score['reason'], current_time('mysql')]);
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        $wpdb->query($wpdb->prepare(
+            "INSERT INTO {$this->table}
+                (post_id, url, impressions, clicks, avg_position, prev_position, position_change, ctr, opportunity_score, opportunity_reason, last_synced)
+             VALUES (%d, %s, %d, %d, %f, {$prev_sql}, {$change_sql}, %f, %d, %s, %s)
+             ON DUPLICATE KEY UPDATE
+                url = VALUES(url), impressions = VALUES(impressions), clicks = VALUES(clicks),
+                avg_position = VALUES(avg_position), prev_position = VALUES(prev_position),
+                position_change = VALUES(position_change), ctr = VALUES(ctr),
+                opportunity_score = VALUES(opportunity_score), opportunity_reason = VALUES(opportunity_reason),
+                last_synced = VALUES(last_synced)",
+            $args
+        ));
     }
 
     private function calculate_score($data) {
@@ -548,7 +565,7 @@ class SCSO_GSC_Sync {
         $http_code = wp_remote_retrieve_response_code($res);
         if ($http_code !== 200) {
             $body = wp_remote_retrieve_body($res);
-            $this->log('Properties API returned HTTP ' . $http_code . ': ' . $body, true);
+            $this->log('Properties API returned HTTP ' . $http_code, true);
             return false;
         }
 
@@ -574,7 +591,7 @@ class SCSO_GSC_Sync {
             $site_normalized = $this->normalize_url(str_replace('sc-domain:', '', $site_url));
 
             // Check if it matches our home URL
-            if ($site_normalized === $home_normalized || strpos($home_normalized, $site_normalized) === 0) {
+            if ($site_normalized === $home_normalized || strpos($home_normalized, $site_normalized . '/') === 0) {
                 $candidates[] = [
                     'url'        => $site_url,
                     'type'       => $type,
@@ -584,6 +601,13 @@ class SCSO_GSC_Sync {
         }
 
         if (empty($candidates)) {
+            $found = array_slice(array_column($data['siteEntry'], 'siteUrl'), 0, 5);
+            $this->last_property_error = sprintf(
+                /* translators: 1: site URL, 2: comma-separated property list */
+                __('No verified property found for %1$s in the connected Google account. Properties in this account: %2$s. If your property is not listed, disconnect and connect the Google account that owns it.', 'rankiva-seo-insights-for-gsc'),
+                home_url(),
+                $found ? implode(', ', $found) : __('(none)', 'rankiva-seo-insights-for-gsc')
+            );
             $this->log('No matching properties found for: ' . $home_normalized, true);
             return false;
         }
@@ -611,9 +635,7 @@ class SCSO_GSC_Sync {
         $state = get_option(self::STATE_KEY, []);
         $state['done'] = true;
         
-        if ($error) {
-            $state['error'] = $error;
-        }
+        $state['error'] = $error;
         
         update_option(self::STATE_KEY, $state, false);
         delete_transient(self::LOCK_KEY);
